@@ -4,14 +4,14 @@ Este projeto pertence à organização FourScheduler. A estrutura inicial segue 
 
 ## Escopo atual
 
-Somente configuração e infraestrutura de desenvolvimento. Não implementar telas, mapas, autenticação ou regras de reserva sem solicitação explícita. Não integrar Microsoft Graph, Outlook, Entra ID ou provedores de IA sem solicitação explícita.
+O sistema oferece mapa, reservas diárias e administração de mesas. O MySQL próprio guarda usuários, mesas e reservas. Para tarefas de identidade ou implantação, consulte a [arquitetura de Mesas](docs/arquitetura.md). Ela distingue o SSO já implementado das mudanças aprovadas para o primeiro acesso. Para autorização e respostas HTTP, consulte os [contratos da API](docs/contratos-api-mvp.md). O escopo Microsoft de Mesas é o login corporativo pelo Entra ID.
 
 ## Estrutura
 
 - `backend/`: Java 21, Spring Boot 4.1 e Maven Wrapper.
 - `frontend/`: Angular 21, TypeScript, CSS e componentes standalone.
 - `docs/`: arquitetura e padrões visuais.
-- `.github/workflows/ci.yml`: testes do backend e build do frontend.
+- `.github/workflows/ci.yml`: verificação do backend com MySQL de teste, build e testes do frontend.
 
 Leia a documentação relevante em `docs/` antes de implementar mudanças. Frontend em `http://localhost:4201`; backend em `http://localhost:8081`. O frontend deve consumir somente a API do backend. Credenciais pertencem exclusivamente ao backend e nunca devem ser versionadas.
 

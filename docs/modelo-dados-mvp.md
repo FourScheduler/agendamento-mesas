@@ -16,6 +16,10 @@ Reservas são de dia inteiro, armazenadas em `reservas.data`. A criação confir
 | `senha_hash` | VARCHAR(100) | NOT NULL. Hash BCrypt; a senha em texto puro nunca é persistida nem versionada. |
 | `perfil` | VARCHAR(20) | NOT NULL. `USUARIO` ou `ADMIN`. |
 | `ativo` | BOOLEAN | NOT NULL, padrão `TRUE`. Usuário inativo não autentica. |
+| `microsoft_tenant_id` | VARCHAR(36) | Identificador do tenant Microsoft. Opcional para contas locais. |
+| `microsoft_object_id` | VARCHAR(36) | Identificador do usuário nesse tenant. A V11 impõe unicidade ao par de identificadores. |
+
+Na versão atual, `senha_hash` é obrigatório mesmo para usuários vinculados. A evolução aprovada prevê nova migração para contas exclusivamente SSO sem senha. O ID interno continua vinculando reservas e mesas fixas. O e-mail identifica um contato e sua coincidência exige tratamento explícito quando já existir outra identidade cadastrada.
 
 ### `mesas`
 

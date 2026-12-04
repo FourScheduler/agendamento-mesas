@@ -2,8 +2,8 @@
 
 - Angular 21, TypeScript, CSS e componentes standalone.
 - Porta local padrão: 4201; proxy `/api` para `http://localhost:8081`.
-- Organização futura em `core/`, `shared/` e `features/`.
-- A base atual não contém telas nem regras de reserva. O componente raiz apenas hospeda o router.
+- As telas de login, planta, lista, administração e Minhas reservas usam `core/`, `shared/` e `features/`.
+- No fluxo Microsoft, inicie o login pela API de Mesas, preserve o retorno à tela e apresente o perfil entregue pelo backend. Ao alterar o login, valide retorno, cancelamento, falha e navegação de `USUARIO` e `ADMIN`.
 - O frontend consome somente a API própria. Nunca incluir chaves, senhas ou tokens em arquivos de ambiente Angular.
-- Siga os tokens e as diretrizes em `docs/padroes-visuais.md` ao criar telas.
-- Execute `npm.cmd run build` após mudanças. Adicione testes relevantes quando houver comportamento implementado.
+- Siga os tokens e as diretrizes nos [padrões visuais](../docs/padroes-visuais.md) ao criar telas.
+- Execute `npm.cmd test -- --watch=false` e `npm.cmd run build` após mudanças.
