@@ -10,7 +10,7 @@ Parte do MVP: issue #1.
 2. Usuário consulta a **planta de mesas** (`GET /api/mesas`) e a **disponibilidade da data** (`GET /api/mesas/disponiveis?data=...`).
 3. Usuário seleciona uma mesa **LIVRE**, **ativa** e sem reserva na data.
 4. Usuário **revisa** o resumo (mesa, data e solicitante).
-5. Usuário **autentica** quando ainda não estiver logado (`POST /api/auth/login`).
+5. Usuário **autentica** quando ainda não estiver logado, pelo login local ou pelo SSO quando habilitado.
 6. Usuário **confirma**: uma única chamada `POST /api/reservas` cria a reserva diretamente em estado `CONFIRMADA`.
 7. Usuário **consulta** suas reservas (`GET /api/reservas/minhas`) e pode **cancelar** a qualquer momento (`PATCH /api/reservas/{id}/cancelamento`).
 
@@ -43,7 +43,7 @@ Somente o **administrador** alterna o tipo `FIXA`/`LIVRE` de uma mesa (`PATCH /a
 | 7 | Dias consecutivos | Períodos consecutivos são permitidos (dois dias seguidos na mesma mesa ou pelo usuário). |
 | 8 | Cancelamento | O beneficiário pode cancelar suas reservas diárias independentemente de quem as criou, inclusive um administrador, ou de ausência de autor em dados legados. Administradores podem cancelar qualquer reserva, inclusive de beneficiário inativo. A API permite cancelar a qualquer momento, inclusive após o dia reservado. Altera somente a reserva e libera a disponibilidade daquela data; preserva autoria, tipo, ativação, ocupante textual e responsável fixo da mesa. |
 | 9 | Solicitante | Por padrão vem do contexto autenticado. Administradores podem escolher um usuário ativo pela busca de nome/e-mail; usuários comuns não podem escolher terceiros. |
-| 10 | Autenticação | Login local com e-mail e senha (hash BCrypt). Token JWT em `Authorization: Bearer`. |
+| 10 | Autenticação | Login local ou SSO Microsoft quando habilitado. A API recebe o JWT de Mesas em `Authorization: Bearer`. |
 | 11 | Estados da reserva | Novas reservas são `CONFIRMADA`. `PENDENTE` permanece compatível com dados legados; `CANCELADA` libera a data. |
 | 12 | Confirmação | Após revisar, o usuário envia um único POST. A API responde `201` somente após commit da reserva `CONFIRMADA`. |
 | 13 | Mesas fixas | Tipo `FIXA` não aparece em `/api/mesas/disponiveis` e gera `409` na tentativa de reserva. |
@@ -141,7 +141,7 @@ administrativas aguardam o lock da mesa para revalidar disponibilidade/reservas.
 
 ## Fora do escopo do MVP
 
-Microsoft Graph, Outlook, SSO/Entra ID e provedores de IA ficam fora desta entrega (decisão aprovada). Não há integração externa obrigatória.
+Microsoft Graph, Outlook e provedores de IA ficam fora do fluxo de reservas. O Entra ID é usado exclusivamente para identidade. Consulte a [arquitetura](arquitetura.md) para o comportamento atual e o primeiro acesso aprovado.
 
 ## Artefatos relacionados
 

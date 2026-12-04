@@ -1,4 +1,4 @@
-# Arquitetura inicial
+# Arquitetura do Agendamento de Mesas
 
 Projeto independente baseado nos padrões técnicos do agendamento-salas.
 
@@ -7,7 +7,7 @@ Projeto independente baseado nos padrões técnicos do agendamento-salas.
 | Backend | Java 21, Spring Boot 4.1.0, Maven Wrapper 3.9.16 | http://localhost:8081 |
 | Frontend | Angular 21, TypeScript, CSS, Node.js 22 | http://localhost:4201 |
 
-O backend possui a aplicação Spring Boot com persistência MySQL (Flyway), autenticação local (Spring Security + JWT) e CORS para `/api/**` restrito à porta 4201 do frontend. Não há integrações externas. O servidor inicia sem `.env`; configurações opcionais são documentadas em `backend/.env.example`. Em desenvolvimento o JWT usa segredo padrão no `application.yaml`, sobrescrevível por `JWT_SECRET`.
+O backend possui a aplicação Spring Boot com persistência MySQL (Flyway), autenticação local (Spring Security + JWT) e CORS para `/api/**` restrito à porta 4201 do frontend. O login Microsoft pode ser ativado por ambiente. O servidor inicia sem `.env`; configurações opcionais são documentadas em `backend/.env.example`. Em desenvolvimento o JWT usa segredo padrão no `application.yaml`, sobrescrevível por `JWT_SECRET`.
 
 O frontend usa bootstrap standalone, HttpClient e tokens visuais. O componente raiz hospeda o `Layout` com a barra de navegação e `RouterOutlet`. As rotas `/login`, `/agendamento`, `/mapa` e `/minhas-reservas` preservam a organização da develop; a rota inicial redireciona para `/mapa`, com acesso autenticado, tanto para ADMIN quanto para USUARIO. Minhas reservas lista as reservas do usuário e, separadamente, suas mesas fixas atribuídas, sem permitir que o usuário remova a atribuição. Reservas diárias criadas por administradores em nome de um usuário também aparecem ao beneficiário, que pode cancelá-las; a autoria é persistida e preservada no cancelamento. Administradores consultam a lista completa em `/api/admin/reservas` e continuam podendo cancelar reservas de terceiros.
 
@@ -40,11 +40,29 @@ O filtro diário compartilha a validação de datas no frontend e registra em
 ou atualizar invalida essa referência e a seleção antes da nova requisição.
 `PlantaMesas.disponibilidadeConsultada` informa a conclusão ao mapa; a lista
 registra a conclusão de sua própria consulta. Somente resultados da data atual
-liberam seleção e confirmação. Ver [issue #11](issue-11-filtro-data.md).
+liberam seleção e confirmação. Ver [issue #11](https://github.com/FourScheduler/agendamento-mesas/issues/11).
 
-Profiles Spring: `dev` por padrão, `prod` para logs e erros de produção e `test` para os testes. Nenhum exige credenciais nesta etapa. A configuração `prod` não representa infraestrutura de implantação pronta.
+O perfil `dev` é o padrão e inclui os dados de demonstração. `prod` ativa o cookie seguro e restringe detalhes de erro. `test` atende aos testes automatizados.
 
-Na evolução, organizar o backend por responsabilidades e o frontend em `core/`, `shared/` e `features/`. As regras diárias estão documentadas em `fluxo-mvp.md`.
+As [regras de reserva diária](fluxo-mvp.md) também se aplicam ao acesso corporativo.
+
+## Login corporativo e primeiro acesso
+
+**Disponível hoje.** Com `MICROSOFT_SSO_ENABLED=true`, o Spring Boot inicia o login no tenant configurado com OpenID Connect, código de autorização, PKCE e escopos `openid` e `profile`. Após validar o retorno, resolve o par `tid` e `oid` em um cadastro ativo e emite o JWT da aplicação. A conta local fornece o perfil. Veja as [rotas de autenticação](contratos-api-mvp.md).
+
+**Regra aprovada para implantação.** A TI autoriza os funcionários elegíveis no aplicativo de Mesas. No primeiro login autorizado, o backend cria um único usuário no MySQL, sem senha local. Nos acessos seguintes reutiliza o mesmo ID interno. Cadastros inativos e colisões com e-mails já cadastrados exigem tratamento explícito para proteger vínculos existentes. O funcionário pode reservar imediatamente, respeitando as regras de disponibilidade e de mesa fixa.
+
+O papel administrativo vem da App Role `ADMIN` atribuída no registro de **Mesas**. O backend usa o token validado destinado a essa aplicação para decidir o perfil efetivo. Funcionários autorizados sem esse papel recebem `USUARIO`. A TI controla as atribuições, incluindo a remoção do papel. A integração usa somente identidade Microsoft, sem chamadas ao Graph ou ao Outlook.
+
+## Implantação corporativa
+
+| Recurso | Preparação com a TI |
+|---|---|
+| Identidade | Registrar Mesas no tenant corporativo, definir quem pode entrar e excluir convidados fora do público autorizado. Obter Directory (tenant) ID e Application (client) ID. Cadastrar a plataforma Web e o retorno HTTPS no caminho `/api/auth/sso/retorno/microsoft`. Criar a App Role `ADMIN` para Users/Groups e atribuir as contas responsáveis em Enterprise applications. |
+| Aplicação | Servir o Angular por HTTPS, encaminhar `/api` ao backend Java 21 no mesmo domínio e habilitar retorno direto a `/login`. Em múltiplas instâncias, validar a continuidade da sessão temporária durante o login. |
+| Configuração | No backend, definir `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_SSO_REDIRECT_URI` e a chave `JWT_SECRET` da aplicação. Injetar segredos pelo mecanismo corporativo, com rotação. Ativar o perfil `prod` ao publicar. |
+| Banco | Provisionar uma base MySQL persistente de Mesas por ambiente, com conexão privada protegida por TLS e acesso técnico para o backend e as migrações Flyway. Definir backup, retenção e teste de restauração com a equipe responsável. A hospedagem pode usar a plataforma MySQL já administrada pela TI. |
+| Entrada em produção | Carregar o catálogo real e as atribuições validadas. Usar dados fictícios apenas em dev/teste. Homologar primeiro acesso, repetição do login, perda do papel administrativo e reserva concorrente com contas de teste. O MySQL temporário da CI serve apenas à execução da esteira. |
 
 ## Integração contínua
 

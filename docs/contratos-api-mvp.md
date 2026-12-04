@@ -6,7 +6,7 @@ Contratos do backend (Spring Boot, porta `8081`, prefixo `/api`). Login, perfil,
 
 - JSON em `UTF-8` em todas as rotas.
 - Datas no formato ISO `yyyy-MM-dd`; data/hora local sem offset no formato `yyyy-MM-dd'T'HH:mm:ss`; fuso único `America/Sao_Paulo` (ver [fluxo-mvp](fluxo-mvp.md)).
-- Todas as rotas exigem autenticação: header `Authorization: Bearer <token>`. Exceção: `POST /api/auth/login`. Sem token ou com token inválido: `401`.
+- As rotas de negócio exigem `Authorization: Bearer <token>`. O login local e as rotas do fluxo SSO iniciam a sessão. Sem token ou com token inválido: `401`.
 - O token JWT expira em 8 horas (`JWT_EXPIRACAO_HORAS` em dev). Token expirado responde `401`; o cliente deve autenticar de novo. Não há refresh token no MVP.
 - O solicitante padrão é o usuário do token. Administradores podem informar `solicitanteId` para criar a reserva em nome de um usuário ativo; usuários comuns não podem escolher terceiros.
 - Campos `id` são numéricos inteiros gerados pelo banco.
@@ -37,7 +37,7 @@ Todas as respostas de erro usam o corpo abaixo (alinhado a RFC 9457, simplificad
 
 ## POST /api/auth/login
 
-Autentica e-mail + senha e retorna o token JWT. Rota única sem token.
+Autentica e-mail + senha e retorna o token JWT. Disponível hoje para credenciais locais.
 
 ### Request
 
@@ -72,6 +72,16 @@ Autentica e-mail + senha e retorna o token JWT. Rota única sem token.
 | `401` | Usuário existe mas está inativo. | `Usuário inativo.` |
 
 ---
+
+## SSO Microsoft
+
+| Rota | Comportamento atual |
+|---|---|
+| `GET /api/auth/sso/autorizar/microsoft` | Inicia o login no tenant configurado. Com SSO desligado, retorna ao login com indicação de indisponibilidade. |
+| `GET /api/auth/sso/retorno/microsoft` | Callback da plataforma Web. Após validar a identidade, o backend redireciona o navegador para `/login?microsoft=sucesso`. A emissão do JWT da aplicação acontece na troca de sessão. |
+| `POST /api/auth/sso/sessao` | Troca a sessão temporária de uso único pelo mesmo formato de sucesso do login local. Sem identidade pendente válida, responde `401`. Hoje, ausência de vínculo ou vínculo inativo resulta em `403`. |
+
+Na evolução aprovada, a primeira troca de um funcionário elegível também pode criar seu cadastro. A identidade vem do token Microsoft validado. O perfil efetivo depende da App Role de Mesas. Consulte a [arquitetura](arquitetura.md) para as regras planejadas.
 
 ## GET /api/auth/perfil
 

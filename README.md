@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/FourScheduler/agendamento-mesas/actions/workflows/ci.yml/badge.svg)](https://github.com/FourScheduler/agendamento-mesas/actions/workflows/ci.yml)
 
-Projeto FourScheduler com persistência MySQL, autenticação local e catálogo de mesas fictícias. O catálogo autenticado e o componente Angular de planta estão descritos em [Catálogo de demonstração](docs/catalogo-demonstracao.md). O fluxo de reserva diária está implementado: escolha a data, selecione uma mesa disponível e confirme. O backend registra o usuário autenticado e protege conflitos concorrentes por mesa e por usuário.
+Projeto FourScheduler com persistência MySQL, login local e suporte opcional a SSO pelo Microsoft Entra ID. O perfil de desenvolvimento inclui um catálogo de mesas fictícias. O catálogo autenticado e o componente Angular de planta estão descritos em [Catálogo de demonstração](docs/catalogo-demonstracao.md). O fluxo de reserva diária está implementado: escolha a data, selecione uma mesa disponível e confirme. O backend registra o usuário autenticado e protege conflitos concorrentes por mesa e por usuário.
+
+Hoje o SSO exige um cadastro ativo já vinculado à identidade Microsoft. Para a implantação corporativa, estão aprovados o cadastro automático no primeiro acesso, a conta SSO sem senha local e o papel administrativo atribuído pelo Entra. Consulte a [arquitetura e configuração por ambiente](docs/arquitetura.md).
 
 ## Pré-requisitos
 
