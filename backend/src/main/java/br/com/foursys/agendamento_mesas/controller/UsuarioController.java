@@ -1,6 +1,8 @@
 package br.com.foursys.agendamento_mesas.controller;
 
 import br.com.foursys.agendamento_mesas.dto.request.CriarUsuarioRequest;
+import br.com.foursys.agendamento_mesas.dto.UsuarioResponsavelResumo;
+import br.com.foursys.agendamento_mesas.web.DadosInvalidosException;
 import br.com.foursys.agendamento_mesas.dto.UsuarioAdminResumo;
 import br.com.foursys.agendamento_mesas.service.UsuarioService;
 import org.springframework.http.HttpStatus;
@@ -37,9 +39,16 @@ public class UsuarioController {
             .body(usuarioService.criar(request));
     }
 
-    @GetMapping
+    @GetMapping({"", "/admin"})
     public ResponseEntity<List<UsuarioAdminResumo>> listarAtivos() {
         return ResponseEntity.ok(usuarioService.listarAtivos());
+    }
+
+    @GetMapping(params = "ativo")
+    public List<UsuarioResponsavelResumo> listarParaAtribuicao(@RequestParam boolean ativo) {
+        if (!ativo) throw new DadosInvalidosException("Esta consulta disponibiliza somente usuários ativos.");
+        return usuarioService.listarAtivos().stream()
+            .map(u -> new UsuarioResponsavelResumo(u.id(), u.nome(), u.email())).toList();
     }
 
     @GetMapping("/busca")

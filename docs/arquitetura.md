@@ -64,6 +64,31 @@ O papel administrativo vem da App Role `ADMIN` atribuída no registro de **Mesas
 | Banco | Provisionar uma base MySQL persistente de Mesas por ambiente, com conexão privada protegida por TLS e acesso técnico para o backend e as migrações Flyway. Definir backup, retenção e teste de restauração com a equipe responsável. A hospedagem pode usar a plataforma MySQL já administrada pela TI. |
 | Entrada em produção | Carregar o catálogo real e as atribuições validadas. Usar dados fictícios apenas em dev/teste. Homologar primeiro acesso, repetição do login, perda do papel administrativo e reserva concorrente com contas de teste. O MySQL temporário da CI serve apenas à execução da esteira. |
 
+O backend oferece administração de mesas em `/api/admin/mesas`, restrita a `ADMIN`,
+e listagem de usuários ativos em `/api/admin/usuarios`. `MesaAdminService` implementa
+atribuição, troca, desfixação e ativação com transações e locks compatíveis com a reserva comum.
+A persistência de mesas e reservas passa por portas em `port/out` e adaptadores JPA em
+`infrastructure/persistence`. O catálogo administrativo inclui o responsável e
+`/api/mesas/minha-fixa` devolve a atribuição da pessoa autenticada.
+
+### Atualização de bancos com históricos Flyway diferentes
+
+Antes do deploy, consulte `SELECT version, script FROM flyway_schema_history ORDER BY installed_rank`.
+
+- Banco novo ou com `V5__atribuicao_mesas.sql` usa os perfis habituais.
+- Banco com `V5__responsavel_mesa_fixa.sql` usa o perfil adicional `historico-main`.
+  Mantenha-o nas próximas inicializações. Em desenvolvimento com os seeds antigos,
+  configure `SPRING_PROFILES_ACTIVE=dev,historico-main`. Na hospedagem, acrescente
+  `historico-main` ao final dos perfis do ambiente.
+- Se o banco só tiver seeds anteriores à V5, `V3__mesa_inativa_demonstracao.sql`
+  identifica a linhagem histórica da main. Bancos apenas com a V1 podem seguir o caminho padrão.
+
+Os dois históricos conservam os scripts aplicados e convergem para as colunas de
+autoria, idempotência e identidade Microsoft. As próximas migrações comuns devem
+ser adicionadas em `db/migration/comum`. O histórico da main também conserva sua
+restrição de banco para o responsável de mesa fixa ativa. Nos dois históricos,
+as APIs de administração verificam essa regra antes de salvar.
+
 ## Integração contínua
 
 GitHub Actions executa dois jobs independentes em pushes e pull requests para `main` e `develop`:

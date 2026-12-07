@@ -3,6 +3,9 @@ package br.com.foursys.agendamento_mesas.controller;
 import br.com.foursys.agendamento_mesas.dto.response.MesaComOcupacaoResponse;
 import br.com.foursys.agendamento_mesas.dto.response.MesaResponse;
 import br.com.foursys.agendamento_mesas.service.MesaService;
+import br.com.foursys.agendamento_mesas.dto.response.MinhaMesaFixaResponse;
+import br.com.foursys.agendamento_mesas.security.UsuarioAutenticado;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -25,8 +28,14 @@ public class MesaController {
     }
 
     @GetMapping
-    public List<MesaResponse> listar(@RequestParam(required = false) String termo) {
-        return mesasService.listar(termo);
+    public List<MesaResponse> listar(@RequestParam(required = false) String termo,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return mesasService.listar(termo).stream().map(mesa -> mesa.paraConsulta(usuario)).toList();
+    }
+
+    @GetMapping("/minha-fixa")
+    public MinhaMesaFixaResponse minhaMesaFixa(@AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return mesasService.minhaMesaFixa(usuario.id());
     }
 
     @GetMapping("/disponiveis")

@@ -1,6 +1,8 @@
 package br.com.foursys.agendamento_mesas.dto.response;
 
 import br.com.foursys.agendamento_mesas.enums.TipoMesa;
+import br.com.foursys.agendamento_mesas.enums.PerfilUsuario;
+import br.com.foursys.agendamento_mesas.security.UsuarioAutenticado;
 import br.com.foursys.agendamento_mesas.model.Mesa;
 import br.com.foursys.agendamento_mesas.model.Usuario;
 
@@ -16,6 +18,12 @@ public record MesaResponse(
 ) {
     public record UsuarioResponsavel(Long id, String nome, String email) {}
     public record ReferenciaVisual(String planta, Integer x, Integer y) {}
+
+    public MesaResponse paraConsulta(UsuarioAutenticado usuario) {
+        if (responsavel == null || usuario.perfil() == PerfilUsuario.ADMIN
+                || responsavel.id().equals(usuario.id())) return this;
+        return new MesaResponse(id, codigo, regiao, tipo, ativa, ocupante, null, referenciaVisual);
+    }
 
     public static MesaResponse de(Mesa mesa) {
         Usuario responsavel = mesa.getResponsavel();

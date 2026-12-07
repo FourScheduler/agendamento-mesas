@@ -724,3 +724,15 @@ Altera o tipo da mesa entre `FIXA` e `LIVRE`.
 ## Verificação
 
 Após a implementação, os cenários de [testes-mvp](testes-mvp.md) devem ser cobertos por testes automatizados do backend, e os exemplos deste documento devem ser validados contra a aplicação em execução.
+### Compatibilidade com a administração de mesas da main
+
+O painel também aceita `GET /api/admin/mesas`, `PUT /api/admin/mesas/{id}/responsavel`
+com `{"usuarioId": 123}`, `DELETE /api/admin/mesas/{id}/responsavel` e
+`PATCH /api/admin/mesas/{id}/estado` com `{"ativa": false}`. O PUT e o DELETE
+aceitam a repetição da mesma atribuição ou remoção. Todas essas rotas exigem ADMIN.
+As rotas PATCH de fixação, troca e desfixação continuam disponíveis.
+
+`GET /api/admin/usuarios?ativo=true` lista id, nome e e-mail para atribuição.
+O painel pode obter os dados administrativos em `GET /api/admin/usuarios` ou
+`GET /api/admin/usuarios/admin`. O funcionário consulta sua própria atribuição
+em `GET /api/mesas/minha-fixa`, que retorna `{"mesa": null}` quando não há vínculo.

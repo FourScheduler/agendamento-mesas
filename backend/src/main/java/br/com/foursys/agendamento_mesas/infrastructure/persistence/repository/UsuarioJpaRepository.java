@@ -24,7 +24,7 @@ public interface UsuarioJpaRepository extends JpaRepository<Usuario, Long> {
 
     boolean existsByEmail(String email);
 
-    @Query("select u from Usuario u where u.ativo = true order by u.nome")
+    @Query("select u from Usuario u where u.ativo = true order by u.nome, u.id")
     List<Usuario> findAllAtivos();
 
     @Query("""
