@@ -1,41 +1,44 @@
 <section class="pagina minhas-reservas">
   <header class="minhas-reservas__cabecalho">
     <div>
-      <h1 class="titulo">Minhas reservas</h1>
-      <p class="subtitulo">Acompanhe as mesas reservadas por você.</p>
+      <h1 class="titulo">{{ ehAdmin() ? 'Gerenciar reservas' : 'Minhas reservas' }}</h1>
+      <p class="subtitulo">
+        {{ ehAdmin() ? 'Consulte e gerencie as reservas dos usuários.' : 'Acompanhe suas reservas e as mesas atribuídas a você.' }}
+      </p>
     </div>
 
     <button
       class="botao botao--suave minhas-reservas__voltar"
       type="button"
-      (click)="irParaAgendamento()"
+      (click)="irParaMapa()"
     >
-      <span aria-hidden="true">&#8592;</span>
-      Voltar
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m8 3-5.3 2.65A1.3 1.3 0 0 0 2 6.81v13.57a.62.62 0 0 0 .9.56L8 18l8 3 5.3-2.65a1.3 1.3 0 0 0 .7-1.16V3.62a.62.62 0 0 0-.9-.56L16 6l-8-3Z" />
+        <path d="M8 3v15M16 6v15" />
+      </svg>
+      Ver Mapa
     </button>
   </header>
 
   <div class="minhas-reservas__barraFiltros">
-    <div class="minhas-reservas__filtros" role="group" aria-label="Filtrar reservas por período">
+    <div class="minhas-reservas__filtros" role="group" aria-label="Filtrar reservas ativas ou canceladas">
       <button
         class="minhas-reservas__filtro"
         type="button"
-        [class.minhas-reservas__filtro--ativo]="filtro() === 'futuras'"
-        [attr.aria-pressed]="filtro() === 'futuras'"
-        [disabled]="periodoPersonalizado()"
-        (click)="trocarFiltro('futuras')"
+        [class.minhas-reservas__filtro--ativo]="filtro() === 'ativas'"
+        [attr.aria-pressed]="filtro() === 'ativas'"
+        (click)="trocarFiltro('ativas')"
       >
-        Futuras
+        Ativas
       </button>
       <button
         class="minhas-reservas__filtro"
         type="button"
-        [class.minhas-reservas__filtro--ativo]="filtro() === 'passadas'"
-        [attr.aria-pressed]="filtro() === 'passadas'"
-        [disabled]="periodoPersonalizado()"
-        (click)="trocarFiltro('passadas')"
+        [class.minhas-reservas__filtro--ativo]="filtro() === 'canceladas'"
+        [attr.aria-pressed]="filtro() === 'canceladas'"
+        (click)="trocarFiltro('canceladas')"
       >
-        Passadas
+        Canceladas
       </button>
     </div>
 
@@ -45,6 +48,7 @@
         <select
           class="campo__entrada"
           [value]="statusFiltro() ?? ''"
+          [disabled]="filtro() === 'canceladas'"
           (change)="trocarStatus($event)"
         >
           <option value="">Todos os status</option>
@@ -54,25 +58,23 @@
         </select>
       </label>
 
-      <label class="campo minhas-reservas__campo">
-        <span class="campo__rotulo">De</span>
-        <input
-          class="campo__entrada"
-          type="date"
-          [value]="periodoFiltro().inicio ?? ''"
-          (change)="trocarData('inicio', $event)"
-        />
-      </label>
+      <div class="campo minhas-reservas__campo">
+        <label class="campo__rotulo" for="filtro-data-inicio">De</label>
+        <app-calendario-reserva [data]="periodoFiltro().inicio ?? ''"
+          [maxima]="periodoFiltro().fim ?? '9999-12-31'" (dataSelecionada)="selecionarData('inicio', $event)">
+          <input id="filtro-data-inicio" class="campo__entrada" type="date" readonly aria-haspopup="dialog"
+            [value]="periodoFiltro().inicio ?? ''" />
+        </app-calendario-reserva>
+      </div>
 
-      <label class="campo minhas-reservas__campo">
-        <span class="campo__rotulo">Até</span>
-        <input
-          class="campo__entrada"
-          type="date"
-          [value]="periodoFiltro().fim ?? ''"
-          (change)="trocarData('fim', $event)"
-        />
-      </label>
+      <div class="campo minhas-reservas__campo">
+        <label class="campo__rotulo" for="filtro-data-fim">Até</label>
+        <app-calendario-reserva [data]="periodoFiltro().fim ?? ''"
+          [minima]="periodoFiltro().inicio ?? '0001-01-01'" (dataSelecionada)="selecionarData('fim', $event)">
+          <input id="filtro-data-fim" class="campo__entrada" type="date" readonly aria-haspopup="dialog"
+            [value]="periodoFiltro().fim ?? ''" />
+        </app-calendario-reserva>
+      </div>
 
       @if (temFiltroAtivo()) {
         <button
@@ -84,6 +86,7 @@
         </button>
       }
     </div>
+    <p class="minhas-reservas__detalhes">Ativas reúne reservas não canceladas, inclusive dias já encerrados. O período pode ser combinado com a situação.</p>
   </div>
 
   @if (periodoInvalido()) {
@@ -92,11 +95,48 @@
     </p>
   }
 
+  @if (carregandoMesaAtribuida()) {
+    <p class="minhas-reservas__mesa-fixa-carregando" role="status">Verificando mesa atribuída...</p>
+  } @else if (erroMesaAtribuida(); as erro) {
+    <p class="campo__erro minhas-reservas__aviso" role="alert">
+      {{ erro }}
+      <button class="minhas-reservas__limpar" type="button" (click)="buscarMesaAtribuida()">Tentar novamente</button>
+    </p>
+  } @else if (mesasAtribuidas().length > 0 && filtro() === 'ativas') {
+    <section class="minhas-reservas__mesas-fixas" aria-labelledby="mesas-fixas-titulo">
+      <h2 id="mesas-fixas-titulo" class="subtitulo">Mesa atribuída a você</h2>
+      <ul class="minhas-reservas__lista minhas-reservas__lista--fixas">
+        @for (mesa of mesasAtribuidas(); track mesa.id) {
+          <li class="cartao minhas-reservas__cartao minhas-reservas__cartao--fixa">
+            <span class="minhas-reservas__ordem minhas-reservas__ordem--fixa" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8" y="2.5" width="8" height="6" rx="1" />
+                <path d="M12 8.5v2M10 10.5h4M3 12h18M5 12v8M19 12v8" />
+              </svg>
+            </span>
+            <div class="minhas-reservas__conteudo">
+              <div class="minhas-reservas__linha">
+                <div class="minhas-reservas__identificacao">
+                  <p class="minhas-reservas__mesa">Mesa {{ mesa.codigo }} - {{ mesa.regiao }}</p>
+                  <span class="minhas-reservas__detalhes">Atribuída a você</span>
+                </div>
+                <span class="minhas-reservas__status minhas-reservas__status--atribuida">{{ mesa.tipo === 'FIXA' ? 'Mesa fixa' : 'Mesa vinculada' }}</span>
+              </div>
+              @if (!ehAdmin()) {
+                <p class="minhas-reservas__mesa-fixa-aviso">Para reservar outra mesa, solicite à administração a remoção deste vínculo.</p>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
   @if (carregando()) {
-    <app-carregando texto="Buscando suas reservas..." />
+    <app-carregando [texto]="ehAdmin() ? 'Buscando reservas...' : 'Buscando suas reservas...'" />
   } @else if (erroApi(); as mensagem) {
     <app-erro
-      titulo="Não foi possível carregar suas reservas"
+      [titulo]="ehAdmin() ? 'Não foi possível carregar as reservas' : 'Não foi possível carregar suas reservas'"
       [mensagem]="mensagem"
       (tentarNovamente)="buscar()"
     />
@@ -107,7 +147,7 @@
       acao="Agendar uma mesa"
       (acaoClicada)="irParaAgendamento()"
     />
-  } @else {
+  } @else if (cartoes().length > 0) {
     <ul class="minhas-reservas__lista">
       @for (cartao of cartoes(); track cartao.chave) {
         <li class="cartao minhas-reservas__cartao">
@@ -121,19 +161,31 @@
           }
 
           <div class="minhas-reservas__conteudo">
-            <div class="minhas-reservas__linha">
+            <div class="minhas-reservas__linha minhas-reservas__linha--reserva">
               <div class="minhas-reservas__identificacao">
                 <div class="minhas-reservas__nomeLinha">
                   <p class="minhas-reservas__mesa">Mesa {{ cartao.reserva.mesa.codigo }} - {{ cartao.reserva.mesa.regiao }}</p>
-                  <span
-                    class="minhas-reservas__status"
-                    [class.minhas-reservas__status--confirmada]="cartao.reserva.status === 'CONFIRMADA'"
-                    [class.minhas-reservas__status--cancelada]="ehCancelada(cartao.reserva.status)"
-                  >
-                    {{ rotuloStatus(cartao.reserva.status) }}
-                  </span>
                 </div>
+                @if (ehAdmin()) {
+                  <span class="minhas-reservas__detalhes">
+                    Para {{ cartao.reserva.solicitante?.nome ?? 'usuário não identificado' }}
+                  </span>
+                }
+                <p class="minhas-reservas__meta">
+                  <span class="minhas-reservas__quando">
+                    {{ formatarData(cartao.reserva.data) }}
+                  </span>
+                  <span class="minhas-reservas__separador" aria-hidden="true">·</span>
+                </p>
               </div>
+
+              <span
+                class="minhas-reservas__status"
+                [class.minhas-reservas__status--confirmada]="cartao.reserva.status === 'CONFIRMADA'"
+                [class.minhas-reservas__status--cancelada]="ehCancelada(cartao.reserva.status)"
+              >
+                {{ rotuloStatus(cartao.reserva.status) }}
+              </span>
 
               <div class="minhas-reservas__acoes">
                 @if (podeCancelar(cartao)) {
@@ -170,18 +222,17 @@
               </div>
             </div>
 
-            <p class="minhas-reservas__meta">
-              <span class="minhas-reservas__quando">
-                {{ formatarData(cartao.reserva.data) }}
-              </span>
-              <span class="minhas-reservas__separador" aria-hidden="true">·</span>
-              <span class="minhas-reservas__detalhes">
-                Criada em {{ formatarData(cartao.reserva.criadaEm.split('T')[0]) }}
-              </span>
-            </p>
+            @if (!ehAdmin() && reservaCriadaPorAdmin(cartao)) {
+              <p class="minhas-reservas__aviso-admin">
+                Reserva realizada pelo administrador em seu nome.
+                @if (podeCancelar(cartao)) { Você pode cancelá-la. }
+              </p>
+            }
           </div>
         </li>
       }
     </ul>
   }
+  <app-paginacao [total]="totalRegistros()" [pagina]="paginaAtual()" [tamanho]="tamanhoPagina()"
+    [carregando]="carregando()" (paginaAlterada)="trocarPagina($event)" (tamanhoAlterado)="trocarTamanho($event)" />
 </section>

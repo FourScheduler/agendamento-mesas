@@ -2,7 +2,7 @@
 
 Definição do banco MySQL do MVP: tabelas, relacionamentos, estados e conjunto de demonstração.
 
-Reservas são de dia inteiro, armazenadas em `reservas.data`. A criação confirma diretamente e preserva a estrutura existente; nenhuma migration nova é necessária para a issue #7.
+Reservas são de dia inteiro, armazenadas em `reservas.data`. A criação confirma diretamente. A migration `V8` adiciona o autor da reserva para distinguir reservas próprias das criadas por um administrador para outra pessoa.
 
 ## Tabelas
 
@@ -16,6 +16,10 @@ Reservas são de dia inteiro, armazenadas em `reservas.data`. A criação confir
 | `senha_hash` | VARCHAR(100) | NOT NULL. Hash BCrypt; a senha em texto puro nunca é persistida nem versionada. |
 | `perfil` | VARCHAR(20) | NOT NULL. `USUARIO` ou `ADMIN`. |
 | `ativo` | BOOLEAN | NOT NULL, padrão `TRUE`. Usuário inativo não autentica. |
+| `microsoft_tenant_id` | VARCHAR(36) | Identificador do tenant Microsoft. Opcional para contas locais. |
+| `microsoft_object_id` | VARCHAR(36) | Identificador do usuário nesse tenant. A V11 impõe unicidade ao par de identificadores. |
+
+Na versão atual, `senha_hash` é obrigatório mesmo para usuários vinculados. A evolução aprovada prevê nova migração para contas exclusivamente SSO sem senha. O ID interno continua vinculando reservas e mesas fixas. O e-mail identifica um contato e sua coincidência exige tratamento explícito quando já existir outra identidade cadastrada.
 
 ### `mesas`
 
@@ -26,21 +30,33 @@ Reservas são de dia inteiro, armazenadas em `reservas.data`. A criação confir
 | `regiao` | VARCHAR(40) | NOT NULL. Localização física (demonstração: `TAMBORÉ`). |
 | `tipo` | VARCHAR(10) | NOT NULL. `LIVRE` ou `FIXA`. |
 | `ativa` | BOOLEAN | NOT NULL, padrão `TRUE`. |
-| `responsavel_id` | BIGINT | NULL permitido, FK → `usuarios(id)`, UNIQUE. Adicionado pela migration V5. |
+| `ocupante` | VARCHAR(120) | Texto cadastral opcional; não representa a ocupação diária por reserva. |
 | `planta` | VARCHAR(20) | Referência visual da planta (demonstração: `TAMBORÉ`). |
 | `posicao_x` | INTEGER | Referência visual (coordenada x na planta). |
 | `posicao_y` | INTEGER | Referência visual (coordenada y na planta). |
+| `responsavel_id` | BIGINT | FK opcional para `usuarios(id)` e UNIQUE (`uk_mesas_responsavel`): um usuário pode ter somente uma mesa vinculada. |
 
 `planta`/`posicao_x`/`posicao_y` servem apenas ao desenho do frontend; não participam de regra de negócio.
+O responsável de uma mesa fixa vê essa atribuição em uma seção própria de Minhas reservas. Ela não é uma reserva por data e não pode ser cancelada pelo usuário; a administração gerencia a atribuição pela gestão de mesas.
 
-`responsavel_id` identifica a atribuição fixa, independente das reservas por data.
-Sua unicidade garante uma mesa fixa por usuário; múltiplas mesas sem responsável são permitidas.
-`ck_mesas_responsavel_ativo_fixa` exige `tipo = 'FIXA'` e `ativa = TRUE` quando houver responsável.
-Mesas fixas legadas sem responsável continuam válidas. Inativação exige remoção explícita do vínculo,
-mesmo que o usuário esteja inativo. Não há exclusão em cascata de usuários, mesas ou reservas.
+A migration `V9__uma_mesa_por_responsavel.sql` acrescenta a unicidade ao vínculo
+introduzido na V7, sem modificar migrations anteriores. Valores `NULL` continuam
+permitidos em várias mesas, preservando fixas legadas sem responsável. A relação
+JPA é `OneToOne`; vínculos não nulos são únicos mesmo para mesas inativas.
 
-A V5 é aplicada após as versões V2–V4 usadas pelo seed de desenvolvimento. Ela acrescenta
-coluna, FK, unicidade e check sem atribuir usuários nem reescrever os dados existentes.
+Antes de aplicar em um banco existente, conferir:
+
+```sql
+SELECT responsavel_id, COUNT(*) AS quantidade
+FROM mesas
+WHERE responsavel_id IS NOT NULL
+GROUP BY responsavel_id
+HAVING COUNT(*) > 1;
+```
+
+Se houver resultados, os responsáveis precisam ser revisados explicitamente antes
+da atualização. A migration falha nessa condição; não escolhe qual mesa manter,
+não remove vínculos e não altera usuários, reservas ou o campo textual `ocupante`.
 
 ### `reservas`
 
@@ -49,6 +65,7 @@ coluna, FK, unicidade e check sem atribuir usuários nem reescrever os dados exi
 | `id` | BIGINT | PK, auto incremento. |
 | `mesa_id` | BIGINT | FK NOT NULL → `mesas(id)`. Uma reserva sempre aponta uma mesa. |
 | `usuario_id` | BIGINT | FK NOT NULL → `usuarios(id)`. Relação reserva → usuário é obrigatória (decisão aprovada: "usuário responsável pela reserva"). |
+| `criado_por_id` | BIGINT | FK NULL → `usuarios(id)`. Usuário que criou a reserva; nulo apenas em registros legados. |
 | `data` | DATE | NOT NULL. Dia inteiro reservado (`yyyy-MM-dd`). |
 | `status` | VARCHAR(10) | NOT NULL. `PENDENTE`, `CONFIRMADA` ou `CANCELADA`. |
 | `criada_em` | DATETIME | NOT NULL. Data/hora local `America/Sao_Paulo`. |
@@ -58,26 +75,39 @@ coluna, FK, unicidade e check sem atribuir usuários nem reescrever os dados exi
 #### Estados da reserva
 
 ```
-POST /api/reservas → CONFIRMADA → CANCELADA (cancelamento em entrega futura)
+POST /api/reservas → CONFIRMADA → CANCELADA
 ```
 
 - `CONFIRMADA`: persistida com usuário e mesa; bloqueia somente a data reservada.
 - `PENDENTE`: estado legado, não criado pelo POST atual; continua bloqueando mesa e usuário na data.
 - `CANCELADA`: preserva o histórico e não bloqueia mesa nem usuário, mesmo sem `cancelada_em` em dados legados.
 - Uma reserva confirmada para D não bloqueia D+1. Seu status não precisa mudar à meia-noite.
+- Cancelamento altera somente `status`/`cancelada_em` da reserva, preservando o vínculo histórico com usuário/mesa e a configuração administrativa da mesa. A transação e os locks de usuário/mesa são mantidos até o commit; não há atualização de `mesas` nesse fluxo.
 
 #### Restrições de aplicação (não há índice único parcial em MySQL)
 
 A unicidade "uma reserva não cancelada por mesa/data" e "uma reserva não cancelada por usuário/data" não é expressa com `UNIQUE` no MySQL (exigiria excluir `CANCELADA`). A aplicação serializa a confirmação bloqueando usuário e mesa, nessa ordem, em transação `READ_COMMITTED`. Reconsulta os conflitos depois dos locks e grava atomicamente (`409` em conflito). O lock na linha da mesa protege também a primeira reserva, sem depender de linhas existentes em `reservas`. Consulta seguida de insert sem esse bloqueio não é suficiente. Índices de apoio:
 
-- `idx_reservas_mesadata` em (`mesa_id`, `data`)
-- `idx_reservas_usuariodata` em (`usuario_id`, `data`)
+- `idx_reservas_mesadata` em (`mesa_id`, `data`, `status`)
+- `idx_reservas_usuariodata` em (`usuario_id`, `data`, `status`)
+
+Operações administrativas que alteram vínculos bloqueiam os responsáveis anterior
+e novo em ordem crescente de ID e depois a mesa. Inativação bloqueia somente a
+mesa e não adquire usuários depois dela. Consultas de reservas da mesa/usuário a
+partir de hoje são reavaliadas após a espera; o estado anterior não é usado para
+autorizar uma alteração incompatível. Reservas existentes são preservadas.
+
 
 ## Regras de consulta derivadas
 
 - `/api/mesas` retorna todas as mesas (fixas, livres e inativas), ordenadas por código, sem disponibilidade temporal.
 - `/api/mesas/disponiveis?data=D` retorna mesas com `ativa = TRUE` E `tipo = 'LIVRE'` E sem reserva em `D` com status em (`PENDENTE`, `CONFIRMADA`).
+- `/api/mesas/com-ocupacao?data=D` deriva `ocupada` e `ocupanteNaData` das reservas `PENDENTE`/`CONFIRMADA` de D. O ocupante é o usuário de `reservas.usuario_id` (ID, nome e e-mail), sem nova coluna ou cópia para `mesas`. Sem reserva bloqueante, `ocupanteNaData` é `null`. Texto `ocupante` e responsável fixo não mudam com criação, consulta ou cancelamento de reserva.
 - `/api/reservas/minhas` filtra por `usuario_id` do token.
+- `usuario_id` identifica o beneficiário da reserva; `criado_por_id` identifica seu autor. O beneficiário pode consultar e cancelar suas reservas diárias independentemente de quem as criou, inclusive um administrador. Reservas legadas sem autor continuam canceláveis pelo beneficiário. Cancelamento preserva `criado_por_id` e não remove vínculos de mesa fixa.
+- `/api/admin/reservas` lista todas as reservas e exige perfil `ADMIN`. Administradores cancelam qualquer reserva pela rota autenticada de cancelamento.
+- Minhas reservas também consulta `/api/mesas` para exibir mesas fixas cujo `responsavel_id` corresponde ao usuário autenticado. Essas atribuições não entram no histórico nem nos filtros de reservas por data/status.
+- A atribuição ao usuário exige `responsavel_id` correspondente ao seu ID. Texto em `ocupante`, inclusive para mesas fixas legadas, não comprova identidade. A tela não associa homônimos nem preenche vínculos automaticamente.
 
 ## Seed de demonstração
 

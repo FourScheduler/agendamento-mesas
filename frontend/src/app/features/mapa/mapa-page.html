@@ -1,79 +1,305 @@
-<header class="page-header">
-  <p class="eyebrow">Agendamento de Mesas</p>
-  <h1 class="titulo">Mapa de Mesas</h1>
-  <p class="subtitulo">Visualize e selecione mesas na planta para reservar o dia inteiro</p>
-</header>
-
-<main class="page-conteudo">
-  <section class="consulta cartao" aria-labelledby="titulo-data">
-    <div class="campo">
-      <label id="titulo-data" class="campo__rotulo" for="data-reserva">Dia da reserva</label>
-      <input id="data-reserva" class="campo__entrada" type="date"
-        [ngModel]="reserva.data()" (ngModelChange)="onDataChange($event)"
-        [min]="reserva.dataMinima" [max]="reserva.dataMaxima" [disabled]="reserva.confirmando()"
-        [attr.aria-invalid]="reserva.erroData() ? true : null" aria-describedby="erro-data" required />
-      @if (reserva.erroData()) {
-        <p id="erro-data" class="campo__erro" role="alert">{{ reserva.erroData() }}</p>
-      }
+<main class="page-conteudo" [class.page-conteudo--com-detalhes]="detalhesAbertos()">
+  <ng-template #calendarioReserva let-identificador="identificador">
+    <div class="mapa__data-modal" [class.mapa__data-modal--sobreposto]="identificador === 'mapa-modal-data-reserva'">
+      <div class="campo">
+        <label class="campo__rotulo" [id]="identificador + '-rotulo'" [for]="identificador">Dia da reserva</label>
+        <app-calendario-reserva [data]="reserva.data()" [minima]="reserva.dataMinima()" [maxima]="reserva.dataMaxima()"
+          [bloquearFinaisDeSemana]="true"
+          [desabilitado]="reserva.confirmando() || enviandoFixacao()" (dataSelecionada)="onDataChange($event)">
+          <span class="mapa__data-controle">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M16 3v4M8 3v4M3 10h18" />
+            </svg>
+            <input [id]="identificador" class="campo__entrada" type="date" readonly aria-haspopup="dialog"
+              [ngModel]="reserva.data()" (ngModelChange)="onDataChange($event)"
+              [min]="reserva.dataMinima()" [max]="reserva.dataMaxima()"
+              [disabled]="reserva.confirmando() || reserva.cancelando()"
+              [attr.aria-invalid]="reserva.erroData() ? true : null"
+              [attr.aria-describedby]="identificador + '-erro'" required />
+          </span>
+        </app-calendario-reserva>
+        @if (reserva.erroData()) {
+          <p [id]="identificador + '-erro'" class="campo__erro" role="alert">{{ reserva.erroData() }}</p>
+        }
+      </div>
     </div>
-
-    <button class="botao" type="button" (click)="voltarParaAgendamento()" [disabled]="reserva.confirmando()">
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-      <path d="M19 12H5M12 19l-7-7 7-7" />
-    </svg>
-    Voltar ao agendamento
+  </ng-template>
+  <ng-template #consulta>
+  <section class="consulta" aria-labelledby="data-reserva-rotulo">
+    <ng-container [ngTemplateOutlet]="calendarioReserva"
+      [ngTemplateOutletContext]="{ identificador: 'data-reserva' }" />
+    <button class="botao" type="button" (click)="voltarParaAgendamento()" [disabled]="reserva.confirmando() || reserva.cancelando()">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </svg>
+      Listar mesas
   </button>
-    <button id="atualizar-disponibilidade" type="button" class="botao" (click)="reserva.atualizarDisponibilidade()"
-      [disabled]="reserva.confirmando() || !reserva.data()">Atualizar disponibilidade</button>
+    <button id="atualizar-disponibilidade" type="button" class="botao" aria-label="Atualizar disponibilidade" (click)="reserva.atualizarDisponibilidade()"
+      [disabled]="reserva.confirmando() || reserva.cancelando() || !reserva.data()">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+        <path d="M21 3v5h-5" />
+        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+        <path d="M8 16H3v5" />
+      </svg>
+    </button>
   </section>
+  </ng-template>
 
   @if (!reserva.erroData()) {
     <app-planta-mesas
       [data]="reserva.data()" [atualizacao]="reserva.atualizacao()" [mesaInicialId]="mesaInicialId()"
+      [mesaSelecionadaId]="mesaNoPainel()?.id ?? null"
       (mesaSelecionada)="onMesaSelecionada($event)"
-      (disponibilidadeConsultada)="reserva.registrarDisponibilidade($event)"
+      (mesaInicialSelecionada)="onMesaInicialSelecionada($event)"
+      (mesasCarregadas)="onMesasCarregadas($event)"
+      (mesasDisponiveisCarregadas)="onMesasDisponiveisCarregadas($event)"
+      (disponibilidadeConsultada)="onDisponibilidadeConsultada($event)"
       (mesaInicialInvalidada)="onMesaInicialInvalidada()"
-    />
+    >
+      <ng-container consulta-mapa [ngTemplateOutlet]="consulta" />
+      <ng-container consulta-modal [ngTemplateOutlet]="calendarioReserva"
+        [ngTemplateOutletContext]="{ identificador: 'mapa-modal-data-reserva' }" />
+    </app-planta-mesas>
   } @else {
+    <ng-container [ngTemplateOutlet]="consulta" />
     <p role="status">Escolha uma data válida para consultar a disponibilidade.</p>
   }
 
-  @if (mesaSelecionada(); as mesa) {
-    <aside class="detalhes cartao" appPainelArrastavel aria-labelledby="titulo-detalhes">
-      <div class="cartao__cabecalho detalhes__cabecalho" data-arrastar-painel tabindex="0" role="group"
-        aria-label="Mover detalhes da mesa: arraste ou use as setas do teclado" title="Arraste para mover">
-        <h2 id="titulo-detalhes">Detalhes da mesa</h2>
+  @if (detalhesAbertos() && reserva.disponibilidadeAtual() && mesaNoPainel(); as mesa) {
+    <aside class="detalhes" aria-labelledby="titulo-detalhes" animate.enter="detalhes--entrando" animate.leave="detalhes--saindo">
+      <header class="detalhes__cabecalho">
+        <div>
+          <span class="detalhes__sobretitulo">Detalhes da mesa</span>
+          <h2 id="titulo-detalhes">Mesa {{ mesa.codigo }}</h2>
+        </div>
         <button class="detalhes__fechar" type="button" aria-label="Fechar detalhes da mesa"
-          title="Fechar" (click)="fecharDetalhes()" [disabled]="reserva.confirmando()">
-          <span aria-hidden="true">&times;</span>
-        </button>
+          (click)="fecharDetalhes()" [disabled]="reserva.confirmando() || reserva.cancelando()">&times;</button>
+      </header>
+
+      <div class="detalhes__status" [class.detalhes__status--disponivel]="podeReservar(mesa)"
+        [class.detalhes__status--reservada]="mesa.ativa && (mesa.tipo === 'FIXA' || (reserva.disponibilidadeAtual() && !podeReservar(mesa)))"
+        [class.detalhes__status--inativa]="!mesa.ativa">
+        <span aria-hidden="true"></span>{{ statusMesa(mesa) }}
       </div>
-      <div class="detalhes__corpo">
-        <p class="eyebrow">Mesa selecionada</p>
-        <h3>Mesa {{ mesa.codigo }}</h3>
+
+      <section class="detalhes__informacoes" aria-label="Informações da mesa">
         <dl>
-          <dt>Localização</dt><dd>{{ mesa.regiao }}</dd>
-          @if (mesa.ocupante) {
-            <dt>Ocupante</dt><dd>{{ mesa.ocupante }}</dd>
+          <dt>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+              <circle cx="12" cy="10" r="2.5" />
+            </svg>
+            <span>Localização</span>
+          </dt>
+          <dd>{{ mesa.regiao }}</dd>
+          <dt>
+            <svg viewBox="0 0 24 24" role="button" tabindex="0" aria-label="Escolher data da reserva"
+              focusable="true" (click)="abrirCalendarioDetalhes($event)"
+              (keydown.enter)="abrirCalendarioDetalhes($event)"
+              (keydown.space)="abrirCalendarioDetalhes($event)">
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M16 3v4M8 3v4M3 10h18" />
+            </svg>
+            <span>{{ mesaReservada(mesa) ? 'Data reservada' : 'Data selecionada' }}</span>
+          </dt>
+          <dd>
+            @if (podeReservar(mesa)) {
+              <app-calendario-reserva [data]="reserva.data()" [minima]="reserva.dataMinima()" [maxima]="reserva.dataMaxima()"
+                [alinharDireita]="true" [bloquearFinaisDeSemana]="true" [desabilitado]="reserva.confirmando() || reserva.cancelando()"
+                (dataSelecionada)="onDataChangeNoPainel($event)">
+                <input #campoDataDetalhes id="data-reserva-detalhes" type="date" class="campo__entrada" readonly aria-haspopup="dialog"
+                  [ngModel]="reserva.data()" [min]="reserva.dataMinima()" [max]="reserva.dataMaxima()"
+                  [disabled]="reserva.confirmando() || reserva.cancelando()" required />
+              </app-calendario-reserva>
+            } @else {
+              <span>{{ formatarData(reserva.data()) }}</span>
+            }
+          </dd>
+          @if (mesa.ocupanteNaData?.nome || mesa.responsavel?.nome || (!mesaReservada(mesa) ? mesa.ocupante : null); as ocupante) {
+            <dt>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21a8 8 0 0 1 16 0" />
+              </svg>
+              <span>Ocupante</span>
+            </dt>
+            <dd>{{ ocupante }}</dd>
           }
-          <dt>Data</dt><dd>{{ formatarData(reserva.data()) }}</dd>
-          <dt>Solicitante</dt><dd>{{ usuario()?.nome }}</dd>
+          @if (podeReservar(mesa)) {
+            @if (isAdmin()) {
+              <dt class="detalhes__solicitante-rotulo">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21a8 8 0 0 1 16 0" />
+                </svg>
+                <span>{{ fixacaoPretendida() === true ? 'Fixar para' : 'Solicitante' }}</span>
+              </dt>
+              <dd class="detalhes__solicitante">
+                @if (!editandoSolicitante() && solicitanteSelecionado(); as solicitante) {
+                    <div class="solicitante-selecionado" role="status">
+                      <span class="solicitante-selecionado__iniciais" aria-hidden="true">{{ iniciaisSolicitante(solicitante.nome) }}</span>
+                      <span class="solicitante-selecionado__dados">
+                        <span class="solicitante-selecionado__rotulo">Reserva para</span>
+                        <span class="solicitante-selecionado__nome">{{ solicitante.nome }}</span>
+                        <span class="solicitante-selecionado__email">{{ solicitante.email }}</span>
+                      </span>
+                      <button
+                        type="button"
+                        class="solicitante-selecionado__trocar"
+                        aria-label="Cancelar solicitante selecionado"
+                        (click)="trocarSolicitante()"
+                        [disabled]="reserva.confirmando() || enviandoFixacao()"
+                      >
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                          <path d="m6 6 12 12M6 18 18 6" />
+                        </svg>
+                      </button>
+                    </div>
+                } @else {
+                  <ng-container *ngTemplateOutlet="buscaSolicitanteTemplate"></ng-container>
+                }
+                <ng-template #buscaSolicitanteTemplate>
+                  <div class="solicitante-busca" (focusout)="fecharSugestoesSeFora($event)">
+                    <input
+                      id="solicitante-busca"
+                      class="campo"
+                      type="text"
+                      aria-label="Buscar por nome ou e-mail"
+                      placeholder="Buscar por nome ou e-mail"
+                      [ngModel]="buscaSolicitante()"
+                      (ngModelChange)="buscarSolicitantes($event)"
+                      (focus)="solicitanteFocado.set(true)"
+                      [disabled]="reserva.confirmando() || enviandoFixacao()"
+                      autocomplete="off"
+                      [attr.aria-expanded]="mostrarSugestoesSolicitante()"
+                      aria-controls="solicitante-resultados"
+                    />
+                    <div
+                      id="solicitante-resultados"
+                      class="solicitante-busca__resultados"
+                      [hidden]="!mostrarSugestoesSolicitante()"
+                      role="listbox"
+                      aria-label="Usuários encontrados"
+                    >
+                      @if (carregandoUsuarios()) {
+                        <div class="solicitante-busca__vazio" role="status">Buscando usuários…</div>
+                      } @else if (erroBuscaSolicitante()) {
+                        <div class="solicitante-busca__vazio" role="alert">{{ erroBuscaSolicitante() }}</div>
+                      } @else if (buscaSolicitante().trim().length < 2) {
+                        <div class="solicitante-busca__vazio" role="status">Digite ao menos 2 caracteres para buscar.</div>
+                      } @else if (usuariosEncontrados().length > 0) {
+                        @for (solicitante of usuariosEncontrados(); track solicitante.id) {
+                          <button
+                            type="button"
+                            class="solicitante-busca__opcao"
+                            [class.solicitante-busca__opcao--selecionado]="solicitanteSelecionado()?.id === solicitante.id"
+                            (pointerdown)="$event.preventDefault()"
+                            (click)="selecionarSolicitante(solicitante)"
+                            role="option"
+                            [aria-selected]="solicitanteSelecionado()?.id === solicitante.id"
+                          >
+                            <span class="solicitante-busca__nome">{{ solicitante.nome }}</span>
+                            <span class="solicitante-busca__email">{{ solicitante.email }}</span>
+                          </button>
+                        }
+                      } @else {
+                        <div class="solicitante-busca__vazio" role="status">Nenhum usuário encontrado</div>
+                      }
+                    </div>
+                  </div>
+                </ng-template>
+              </dd>
+            } @else {
+              <dt>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21a8 8 0 0 1 16 0" />
+                </svg>
+                <span>Solicitante</span>
+              </dt>
+              <dd>{{ usuario()?.nome }}</dd>
+            }
+          }
         </dl>
-        <p class="detalhes__nota">
-          A reserva ocupa somente este dia. No dia seguinte, a disponibilidade depende de outras reservas.
-        </p>
-        <button class="botao confirmar" type="button" (click)="reserva.confirmar()"
-          [disabled]="reserva.confirmando() || !usuario() || !reserva.disponibilidadeAtual()">
-          {{ reserva.confirmando() ? 'Confirmando…' : 'Confirmar reserva do dia' }}
-        </button>
-      </div>
+      </section>
+
+      @if (isAdmin() && mesa.ativa && (mesa.tipo === 'FIXA' || podeReservar(mesa) || fixacaoPretendida() !== null || sucessoFixacao())) {
+        <section class="detalhes__fixacao" aria-label="Fixação da mesa">
+          <label class="fixacao-switch">
+            <input type="checkbox" role="switch" aria-label="Mesa fixa"
+              [checked]="fixacaoPretendida() ?? mesa.tipo === 'FIXA'"
+              [disabled]="enviandoFixacao() || reserva.confirmando()"
+              (change)="alterarFixacao()" />
+            <span>Mesa Fixa</span>
+          </label>
+        </section>
+      }
+
+      @if (fixacaoPretendida() !== null || podeReservar(mesa)) {
+        <footer class="detalhes__rodape">
+          @if (fixacaoPretendida() !== null) {
+            <button type="button" class="botao confirmar-fixacao" (click)="abrirConfirmacaoFixacao()"
+              [disabled]="enviandoFixacao() || (fixacaoPretendida() && !solicitanteSelecionado())">
+              {{ enviandoFixacao() ? 'Salvando…' : 'Confirmar' }}
+            </button>
+          } @else {
+            <p class="detalhes__nota">A reserva ocupa somente este dia.</p>
+            <button class="botao confirmar" type="button" (click)="confirmarReserva()"
+              [disabled]="reserva.confirmando() || !usuario() || (isAdmin() && !solicitanteSelecionado())">
+              {{ reserva.confirmando() ? 'Confirmando…' : 'Confirmar' }}
+            </button>
+          }
+        </footer>
+      }
+
+      @if (mesaReservada(mesa) && carregandoReservaDoPainel()) {
+        <p role="status">Carregando informações da reserva…</p>
+      }
+
+      @if (mesaReservada(mesa) && reservaDoPainel()) {
+        @if (podeGerenciarReserva(mesa)) {
+        <footer class="detalhes__rodape">
+          <button class="botao botao--perigo" type="button" (click)="cancelarReserva()"
+            [disabled]="reserva.confirmando() || reserva.cancelando()">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            Cancelar reserva
+          </button>
+        </footer>
+        }
+      }
     </aside>
   }
 </main>
 
-<div class="mapa__rodape">
-  
-</div>
+<dialog #dialogoFixacao class="fixacao-dialogo" aria-labelledby="fixacao-titulo"
+  aria-describedby="fixacao-descricao" (cancel)="cancelarFixacao($event)">
+  <h2 id="fixacao-titulo">{{ fixacaoPretendida() ? 'Fixar mesa' : 'Desafixar mesa' }}</h2>
+  <p id="fixacao-descricao">
+    @if (fixacaoPretendida()) {
+      Confirmar fixação da mesa {{ mesaNoPainel()?.codigo }} para {{ solicitanteSelecionado()?.nome }}?
+    } @else {
+      Confirmar desfixação da mesa {{ mesaNoPainel()?.codigo }}?
+      O responsável será removido e a mesa passará a ser livre.
+    }
+  </p>
+  @if (erroFixacao()) {
+    <p class="campo__erro" role="alert">{{ erroFixacao() }}</p>
+  }
+  <div class="fixacao-dialogo__acoes">
+    <button type="button" class="botao" (click)="cancelarFixacao()" [disabled]="enviandoFixacao()" autofocus>Cancelar</button>
+    <button type="button" class="botao" (click)="confirmarFixacao()" [disabled]="enviandoFixacao()">
+      {{ enviandoFixacao() ? 'Salvando…' : 'Confirmar' }}
+    </button>
+  </div>
+</dialog>
 
 <app-notificacao [mensagem]="reserva.erro() || reserva.sucesso()"
   [tipo]="reserva.erro() ? 'erro' : 'sucesso'" (fechar)="reserva.fecharMensagem()" />

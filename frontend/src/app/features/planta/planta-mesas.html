@@ -1,29 +1,97 @@
-<section class="mapa cartao" aria-label="Catálogo de mesas de demonstração">
+<div
+  #modalMapa
+  id="mapa-ampliado-dialogo"
+  class="mapa__modal"
+  [class.mapa__modal--aberto]="mapaAmpliado()"
+  [attr.role]="mapaAmpliado() ? 'dialog' : null"
+  [attr.aria-modal]="mapaAmpliado() ? 'true' : null"
+  [attr.aria-label]="mapaAmpliado() ? 'Mapa de mesas ampliado' : null"
+  [attr.tabindex]="mapaAmpliado() ? -1 : null"
+  (keydown)="onMapaModalKeydown($event)"
+  (click)="fecharMapaAoClicarFora($event)"
+>
+@if (mapaAmpliado()) {
+  <div class="mapa__ferramentas-modal" role="group" aria-label="Controles da planta ampliada">
+    <div [style.display]="mostrarDataMapa() ? null : 'none'">
+      <ng-content select="[consulta-modal]" />
+    </div>
+    <button type="button" class="mapa__controle-modal mapa__alternar-data-modal" (click)="alternarDataMapa()"
+      [attr.aria-pressed]="mostrarDataMapa()"
+      [attr.aria-label]="mostrarDataMapa() ? 'Ocultar dia da reserva' : 'Mostrar dia da reserva'"
+      [attr.title]="mostrarDataMapa() ? 'Ocultar dia da reserva' : 'Mostrar dia da reserva'">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M16 3v4M8 3v4M3 10h18" />
+        @if (!mostrarDataMapa()) {
+          <path d="m3 3 18 18" />
+        }
+      </svg>
+    </button>
+  </div>
+  <button type="button"
+    class="mapa__controle-modal mapa__nomes-ampliado mapa__fechar-ampliado mapa__alternar-nomes-modal"
+    style="right: calc(clamp(0.75rem, 2vw, 2rem) + 3.25rem)" (click)="alternarNomes()"
+    [attr.aria-pressed]="mostrarNomes()"
+    [attr.aria-label]="mostrarNomes() ? 'Ocultar nomes dos ocupantes' : 'Mostrar nomes dos ocupantes'"
+    [attr.title]="mostrarNomes() ? 'Ocultar nomes dos ocupantes' : 'Mostrar nomes dos ocupantes'">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+      @if (!mostrarNomes()) {
+        <path d="m3 3 18 18" />
+      }
+    </svg>
+  </button>
+  <button #botaoFecharMapa type="button" class="mapa__fechar-ampliado"
+    aria-label="Fechar mapa ampliado" title="Fechar mapa ampliado"
+    (click)="fecharMapaAmpliado()">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  </button>
+  <div class="mapa__zoom-ampliado" role="group" aria-label="Zoom do mapa ampliado">
+    <button type="button" aria-label="Diminuir zoom do mapa" title="Diminuir zoom"
+      [disabled]="zoomMapaAmpliado() <= 0.5" (click)="ajustarZoomMapaAmpliado(-0.1)">−</button>
+    <span aria-live="polite">{{ (zoomMapaAmpliado() * 100).toFixed(0) }}%</span>
+    <button type="button" aria-label="Restaurar zoom do mapa" title="Restaurar zoom"
+      [disabled]="zoomMapaAmpliado() === 1" (click)="restaurarZoomMapaAmpliado()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 11a8.1 8.1 0 0 0-14.9-4M4 4v4h4M4 13a8.1 8.1 0 0 0 14.9 4M20 20v-4h-4" />
+      </svg>
+    </button>
+    <button type="button" aria-label="Aumentar zoom do mapa" title="Aumentar zoom"
+      [disabled]="zoomMapaAmpliado() >= 2.5" (click)="ajustarZoomMapaAmpliado(0.1)">+</button>
+  </div>
+}
+<section class="mapa cartao" [class.mapa--relevo]="relevo" aria-label="Mapa interativo de mesas">
   <header class="mapa__cabecalho">
     <div>
-      <p class="eyebrow">{{ mesas()[0]?.regiao ?? 'Catálogo' }}</p>
       <h1 class="titulo">Mapa de mesas</h1>
       <p class="subtitulo">
         Selecione uma mesa disponível para reservar o dia inteiro.
       </p>
     </div>
+    <ng-content select="[consulta-mapa]" />
+  </header>
+  <ng-template #legenda>
     <ul class="legenda__itens" aria-label="Legenda da planta">
       <li>
         <span class="amostra amostra--livre" aria-hidden="true"></span>Livre
-        na data
       </li>
-      <li><span class="amostra amostra--ocupada" aria-hidden="true"></span>Ocupada na data</li>
       <li>
-        <span class="amostra amostra--fixa" aria-hidden="true"></span>Fixa
+        <span class="amostra amostra--fixa" aria-hidden="true"></span>Reservada
+      </li>
+      <li>
+        <span class="amostra amostra--sua-reserva" aria-hidden="true"></span>Sua reserva
       </li>
       <li>
         <span class="amostra amostra--inativa" aria-hidden="true"></span>Inativa
       </li>
-      <li>
-        <span class="amostra amostra--selecionada" aria-hidden="true"></span
-        >Selecionada
-      </li>
-      
+      <li class="legenda__visibilidade">
         <button
           type="button"
           class="botao-icone"
@@ -46,11 +114,14 @@
           >
             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
             <circle cx="12" cy="12" r="3" />
+            @if (!mostrarNomes()) {
+              <path d="m3 3 18 18" />
+            }
           </svg>
         </button>
-      
+      </li>
     </ul>
-  </header>
+  </ng-template>
   <div class="mapa__corpo">
     @if (data() && !carregando() && !erro() && mesas().length > 0 && disponiveis()?.size === 0) {
       <p class="mapa__mensagem" role="status">Nenhuma mesa disponível para a data selecionada. Escolha outra data.</p>
@@ -58,8 +129,15 @@
     <div
       #viewport
       class="mapa__viewport"
+      [class.mapa__viewport--arrastando]="arrastando()"
+      [class.mapa__viewport--zoom-ampliado]="mapaAmpliado() && zoomMapaAmpliado() > 1"
+      (pointerdown)="iniciarArraste($event)"
+      (pointermove)="moverMapa($event)"
+      (pointerup)="finalizarArraste($event)"
+      (pointercancel)="finalizarArraste($event)"
+      (lostpointercapture)="finalizarArraste($event)"
       tabindex="0"
-      aria-label="Mapa de mesas; use a rolagem horizontal em telas menores"
+      aria-label="Mapa de mesas; arraste o fundo ou use a rolagem para navegar; use as setas para percorrer as mesas disponíveis"
     >
       @if (carregando()) {
       <p role="status" class="mapa__mensagem">Carregando mesas…</p>
@@ -84,7 +162,16 @@
           [style.height.px]="planta.altura"
           [attr.aria-label]="'Planta ' + planta.nome"
         >
+          @for (bancada of planta.bancadas; track $index) {
+            <div class="bancada__relevo" aria-hidden="true"
+              [style.left.px]="bancada.x" [style.top.px]="bancada.y"
+              [style.width.px]="bancada.largura" [style.height.px]="bancada.altura"></div>
+          }
           @if (planta.tambore) {
+          <div class="planta__janelas" aria-hidden="true"></div>
+          <div class="planta__janelas planta__janelas--inferiores" aria-hidden="true"></div>
+          <div class="planta__corredor" aria-hidden="true"></div>
+          <div class="planta__vidros" aria-hidden="true"></div>
           <div class="planta__limite" aria-hidden="true"></div>
           <div
             class="entrada"
@@ -95,16 +182,6 @@
             [style.height.px]="layoutTambore.entrada.altura"
           >
             Entrada
-          </div>
-          <div
-            class="parede"
-            aria-hidden="true"
-            [style.left.px]="layoutTambore.parede.x"
-            [style.top.px]="layoutTambore.parede.y"
-            [style.width.px]="layoutTambore.parede.largura"
-            [style.height.px]="layoutTambore.parede.altura"
-          >
-            Paredes
           </div>
           @for (estrutura of layoutTambore.estruturas; track $index) {
           <div
@@ -119,33 +196,50 @@
           <button
             type="button"
             class="mesa"
+            [attr.data-mesa-id]="mesa.id"
+            [class.mesa--unida-superior]="!planta.posicoes.get(mesa.id)!.inferior"
+            [class.mesa--unida-inferior]="!planta.posicoes.get(mesa.id)!.superior"
             [class.livre]="estaDisponivel(mesa)"
             [class.ocupada]="estaOcupada(mesa)"
             [class.inativa]="!mesa.ativa"
             [class.fixa]="mesa.ativa && mesa.tipo === 'FIXA'"
+            [class.sua-reserva]="suaReserva(mesa)"
             [class.selecionada]="selecionada() === mesa.id"
-            [style.left.px]="mesa.referenciaVisual.x"
-            [style.top.px]="mesa.referenciaVisual.y"
+            [style.left.px]="planta.posicoes.get(mesa.id)!.x"
+            [style.top.px]="planta.posicoes.get(mesa.id)!.y"
             [style.width.px]="planta.tamanhoMesa.largura"
             [style.height.px]="planta.tamanhoMesa.altura"
-            [disabled]="!estaDisponivel(mesa)"
+            [disabled]="carregando()"
+            [attr.aria-disabled]="!estaDisponivel(mesa)"
             [attr.aria-pressed]="selecionada() === mesa.id"
-            [attr.aria-label]="'Mesa ' + mesa.codigo + ', ' + mesa.regiao + ', ' + (!mesa.ativa ? 'Inativa' : mesa.tipo === 'FIXA' ? 'Fixa' : estaOcupada(mesa) ? 'Ocupada na data' : 'Livre na data') + (mesa.ocupante ? ', ' + mesa.ocupante : '')"
-            (click)="selecionar(mesa)"
-            (focus)="onMesaFocus(mesa)"
+            [attr.aria-label]="'Mesa ' + mesa.codigo + ', ' + mesa.regiao + ', ' + (!mesa.ativa ? 'Inativa' : mesa.tipo === 'FIXA' ? 'Fixa' : suaReserva(mesa) ? 'Sua reserva' : estaOcupada(mesa) ? 'Reservada' : 'Livre na data') + (nomeOcupante(mesa) ? ', ' + nomeOcupante(mesa) : '')"
+            (click)="fecharTooltip($event); selecionar(mesa)"
+            (mouseenter)="abrirTooltip($event)"
+            (mouseleave)="fecharTooltip($event)"
+            (pointerleave)="fecharTooltip($event)"
+            (focus)="onMesaFocus(mesa); abrirTooltipNoTeclado($event)"
+            (blur)="fecharTooltip($event)"
           >
-            <span class="mesa__codigo">{{ codigoExibido(mesa.codigo) }}</span>
-            @if (mesa.ocupante && mostrarNomes()) {
-              <span class="mesa__ocupante">{{ mesa.ocupante }}</span>
+            @if (nomeOcupante(mesa); as nome) {
+              <span class="mesa-tooltip" popover="manual" aria-hidden="true">{{ nome }}</span>
             }
-            @if (!mesa.ativa) {
-              <span class="mesa__estado">Inativa</span>
-            } @else if (estaOcupada(mesa)) {
-              <span class="mesa__estado">Ocupada</span>
-            } @else if (mesa.tipo === 'LIVRE') {
+            @if (planta.posicoes.get(mesa.id)!.superior) {
+              <span class="mesa__cadeira mesa__cadeira--superior" aria-hidden="true"></span>
+            }
+            @if (planta.posicoes.get(mesa.id)!.inferior) {
+              <span class="mesa__cadeira mesa__cadeira--inferior" aria-hidden="true"></span>
+            }
+            <span class="mesa__codigo">{{ codigoExibido(mesa.codigo) }}</span>
+            @if (suaReserva(mesa)) {
+              <span class="mesa__estado mesa__estado--sua-reserva">Sua Reserva</span>
+            }
+            @if (mostrarNomes()) {
+              @if (nomeOcupante(mesa); as nome) {
+                <span class="mesa__ocupante">{{ nome }}</span>
+              }
+            }
+            @if (estaDisponivel(mesa)) {
               <span class="mesa__estado">Livre</span>
-            } @else {
-              <span class="mesa__estado">Mesa fixa</span>
             }
             @if (estaDisponivel(mesa)) {
             <span
@@ -163,9 +257,41 @@
     </div>
   </div>
   <footer class="mapa__rodape">
-    <p>
-      Planta de demonstração. A disponibilidade considera somente a data escolhida.
-      No dia seguinte, a mesa estará livre se não houver outra reserva.
-    </p>
+    <ng-container [ngTemplateOutlet]="legenda" />
+    <div class="mapa__ferramentas">
+    <div class="mapa__controles" role="group" aria-label="Controles do mapa">
+      <button type="button" (click)="ajustarZoom(0.1)" [disabled]="zoom() >= 1.5" aria-label="Aumentar zoom">+</button>
+      <button type="button" (click)="ajustarZoom(-0.1)" [disabled]="zoom() <= 0.5" aria-label="Diminuir zoom">−</button>
+      <button type="button" (click)="centralizarMapa()" aria-label="Restaurar visualização do mapa">↺</button>
+      <button #botaoAmpliarMapa type="button" (click)="ampliarMapa()" aria-label="Ampliar mapa"
+        aria-controls="mapa-ampliado-dialogo" [attr.aria-expanded]="mapaAmpliado()"
+        title="Ampliar mapa">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3" />
+        </svg>
+      </button>
+      <span>{{ (zoom() * 100).toFixed(0) }}%</span>
+    </div>
+    <div class="mapa__informacao">
+      <span class="botao-icone mapa__informacao-icone" tabindex="0"
+        role="img"
+        aria-label="Informações de navegação do mapa"
+        aria-describedby="mapa-informacoes">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4" />
+          <path d="M12 8h.01" />
+        </svg>
+      </span>
+        <p id="mapa-informacoes" role="tooltip">
+          Arraste o fundo para navegar e use + e − para ajustar o zoom.
+          A disponibilidade considera somente a data escolhida.
+        </p>
+    </div>
+    </div>
   </footer>
 </section>
+</div>

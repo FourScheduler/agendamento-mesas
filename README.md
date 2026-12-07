@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/FourScheduler/agendamento-mesas/actions/workflows/ci.yml/badge.svg)](https://github.com/FourScheduler/agendamento-mesas/actions/workflows/ci.yml)
 
-Projeto FourScheduler com persistência MySQL, autenticação local e catálogo de mesas fictícias. O catálogo autenticado e o componente Angular de planta estão descritos em [Catálogo de demonstração](docs/catalogo-demonstracao.md). O fluxo de reserva diária está implementado: escolha a data, selecione uma mesa disponível e confirme. O backend registra o usuário autenticado e protege conflitos concorrentes por mesa e por usuário.
+Projeto FourScheduler com persistência MySQL, login local e suporte opcional a SSO pelo Microsoft Entra ID. O perfil de desenvolvimento inclui um catálogo de mesas fictícias. O catálogo autenticado e o componente Angular de planta estão descritos em [Catálogo de demonstração](docs/catalogo-demonstracao.md). O fluxo de reserva diária está implementado: escolha a data, selecione uma mesa disponível e confirme. O backend registra o usuário autenticado e protege conflitos concorrentes por mesa e por usuário.
+
+Hoje o SSO exige um cadastro ativo já vinculado à identidade Microsoft. Para a implantação corporativa, estão aprovados o cadastro automático no primeiro acesso, a conta SSO sem senha local e o papel administrativo atribuído pelo Entra. Consulte a [arquitetura e configuração por ambiente](docs/arquitetura.md).
 
 ## Pré-requisitos
 
@@ -85,13 +87,15 @@ npm.cmd run build
 
 O workflow `.github/workflows/ci.yml` executa testes e empacotamento do backend e build do frontend em pushes e pull requests para `main` e `develop`, com um MySQL 8.4 isolado para repetir os testes de criação e concorrência. Consulte a aba Actions no GitHub para o resultado de cada execução. O frontend também executa seus testes automatizados.
 
+Para executar todos os testes do frontend, use `npm.cmd test -- --watch=false` dentro de `frontend/`. Os arquivos de teste rodam sequencialmente, conforme `vitest.config.ts`, para evitar sobrecarga de instâncias jsdom sem aumentar os limites de tempo dos testes.
+
 As portas 8081 e 4201 permitem executar este projeto junto do agendamento-salas, que utiliza 8080 e 4200.
 
 ## Reservas diárias e testes MySQL
 
 `POST /api/reservas` recebe `{ "mesaId": 44, "data": "2026-10-28" }` com Bearer token e retorna `201` com a reserva `CONFIRMADA`, mesa, data e solicitante. Não envie usuário no request. Mesas fixas/inativas ou ocupadas e usuário com outra reserva no dia retornam `409`. A reserva vale somente na data escolhida; o dia seguinte é independente. São permitidos dias úteis, de hoje até hoje + 15 dias corridos, no fuso de São Paulo.
 
-Os testes comuns usam H2. Para repetir os contratos e os testes concorrentes de reservas e administração no MySQL, configure um **schema exclusivo cujo nome termine em `_test`**; as suítes apagam seus registros entre os testes. Exemplo no PowerShell, dentro de `backend/`:
+Os testes comuns usam H2. Para repetir o contrato e os testes concorrentes no MySQL, configure um **schema exclusivo cujo nome termine em `_test`**; a suíte apaga seus registros entre os testes. Exemplo no PowerShell, dentro de `backend/`:
 
 ```powershell
 $env:TEST_MYSQL_URL = "jdbc:mysql://127.0.0.1:3306/agendamento_mesas_test?serverTimezone=America/Sao_Paulo"
@@ -100,20 +104,7 @@ $env:TEST_MYSQL_PASSWORD = "senha-local-de-testes"
 .\mvnw.cmd -s .mvn/settings-public.xml -gs .mvn/settings-public.xml verify
 ```
 
-Crie esse schema e conceda acesso antes de executar. Sem `TEST_MYSQL_URL`, as suítes `ReservaMySqlTests` e `MesaAdminMySqlTests` são ignoradas. O CI sempre fornece MySQL e executa ambas.
-
-## Administração de mesas — backend (#37)
-
-O perfil `ADMIN` pode listar usuários ativos e mesas, atribuir/trocar responsável fixo,
-desfixar e ativar/inativar mesas. Os contratos estão em [contratos da API](docs/contratos-api-mvp.md).
-Usuário só pode ter uma mesa fixa e não cria novas reservas enquanto estiver atribuído.
-Mesa inativa não recebe responsável; mesa atribuída precisa ser desfixada antes da inativação.
-Reservas de hoje em diante são revalidadas sem cancelamento automático.
-
-A migration V5 acrescenta `mesas.responsavel_id`, preservando os dados anteriores e as
-mesas fixas legadas sem responsável. Não altere nem reaplique manualmente a V1.
-`GET /api/mesas/minha-fixa` permite ao usuário autenticado consultar sua própria atribuição.
-A tela administrativa será entregue separadamente (#38).
+Crie esse schema e conceda acesso antes de executar. Sem `TEST_MYSQL_URL`, as suítes MySQL de reservas e de administração são ignoradas. O CI fornece MySQL e executa essas suítes. As migrations aplicadas continuam intactas; a unicidade de responsável é acrescentada pela V9, após a V8 de autoria das reservas, sem reescrever versões anteriores.
 
 ## Documentação
 

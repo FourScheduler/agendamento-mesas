@@ -9,12 +9,13 @@ import { authInterceptor } from '../../core/auth/auth.interceptor';
 import { ToastService } from '../../shared/toast/toast';
 
 const mesa: Mesa = { id: 44, codigo: '044', regiao: 'DEMO', tipo: 'LIVRE', ativa: true,
-  ocupante: 'Teste', referenciaVisual: { planta: 'DEMO', x: 24, y: 24 } };
+  ocupante: 'Teste', referenciaVisual: { planta: 'DEMO', x: 24, y: 24 }, ocupada: false };
 const usuario = { id: 7, nome: 'Maria', email: 'maria@teste.com', perfil: 'USUARIO' };
 
 const mockToastService = {
   mostrar: vi.fn(),
   sucesso: vi.fn(),
+  cancelamento: vi.fn(),
   erro: vi.fn(),
   info: vi.fn(),
   aviso: vi.fn(),
@@ -28,7 +29,7 @@ describe('Agendamento integrado à reserva diária', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
     TestBed.configureTestingModule({ 
       providers: [
@@ -70,7 +71,7 @@ describe('Agendamento integrado à reserva diária', () => {
     expect(request.request.headers.get('Authorization')).toBe('Bearer token');
     request.flush([mesa]);
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('.mesa-item').click();
+    fixture.nativeElement.querySelector('.mesa-card').click();
     fixture.detectChanges();
     return fixture;
   }
@@ -96,6 +97,18 @@ describe('Agendamento integrado à reserva diária', () => {
     http.expectNone(r => r.url.includes('/confirmacao'));
   });
 
+  it('revalida o dia antes do POST na lista mesmo se o temporizador não tiver executado', () => {
+    const fixture = abrir();
+    vi.setSystemTime(new Date('2026-10-29T04:01:00Z'));
+
+    fixture.componentInstance.confirmarReserva();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('hoje ou futura');
+    expect(fixture.componentInstance.mesaSelecionada()).toBeNull();
+    http.expectNone('/api/reservas');
+  });
+
   it('trata 400 sem falso sucesso e reconsulta a disponibilidade', () => {
     const fixture = abrir();
     fixture.componentInstance.confirmarReserva();
@@ -107,7 +120,7 @@ describe('Agendamento integrado à reserva diária', () => {
     expect(fixture.componentInstance.reserva.sucesso()).toBe('');
     expect(fixture.componentInstance.mesaSelecionada()).toBeNull();
     // 400 ainda usa notificação local
-    expect(fixture.nativeElement.querySelector('.notificacao--erro[role=alert]').textContent).toContain('Reserva recusada');
+    expect(fixture.nativeElement.querySelector('.toast--erro[role=alert]').textContent).toContain('Reserva recusada');
     expect(fixture.nativeElement.querySelectorAll('[role=alert]').length).toBe(1);
   });
 
@@ -121,10 +134,87 @@ describe('Agendamento integrado à reserva diária', () => {
     expect(fixture.componentInstance.reserva.sucesso()).toBe('');
     expect(fixture.componentInstance.mesaSelecionada()).toBeNull();
     // 409 usa toast
-    expect(mockToastService.erro).toHaveBeenCalledWith('Você já possui uma reserva nessa data.');
+    expect(mockToastService.erro).toHaveBeenCalledWith('Reserva recusada.');
     expect(mockToastService.erro).toHaveBeenCalledTimes(1);
     expect(mockToastService.sucesso).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelectorAll('[role=alert]').length).toBe(0);
+  });
+
+  it('envia a tentativa para o backend quando o usuário possui mesa fixa', () => {
+    TestBed.inject(AuthService).sessao.set({ token: 'token', tipo: 'Bearer', usuario });
+    const fixture = TestBed.createComponent(AgendamentoPage);
+    const mesaFixa: Mesa = {
+      ...mesa,
+      id: 45,
+      codigo: '045',
+      tipo: 'FIXA',
+      responsavel: { id: usuario.id, nome: usuario.nome, email: usuario.email },
+    };
+    http.expectOne('/api/mesas').flush([mesa, mesaFixa]);
+    fixture.componentInstance.onDataChange('2026-10-28');
+    fixture.detectChanges();
+    consulta().flush([mesa]);
+    fixture.detectChanges();
+
+    const card = fixture.nativeElement.querySelector('.mesa-card') as HTMLElement;
+    expect(card.getAttribute('aria-disabled')).toBe('false');
+    card.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.mesaSelecionada()?.id).toBe(mesa.id);
+    fixture.componentInstance.confirmarReserva();
+    const request = http.expectOne('/api/reservas');
+    expect(request.request.body).toEqual({ mesaId: mesa.id, data: '2026-10-28' });
+    request.flush(
+      { code: 'USUARIO_COM_MESA_FIXA', mesa: { id: mesaFixa.id, codigo: mesaFixa.codigo },
+        detail: 'Você já possui uma mesa fixa vinculada.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+    consulta().flush([mesa]);
+    expect(mockToastService.erro).toHaveBeenCalledWith('Reserva não permitida',
+      'Você já possui a mesa 045 vinculada ao seu nome. Entre em contato com o administrador');
+    expect(mockToastService.sucesso).not.toHaveBeenCalled();
+  });
+
+  it('envia a tentativa administrativa ao backend quando o solicitante possui mesa fixa', () => {
+    TestBed.inject(AuthService).sessao.set({
+      token: 'token',
+      tipo: 'Bearer',
+      usuario: { ...usuario, perfil: 'ADMIN' },
+    });
+    const fixture = TestBed.createComponent(AgendamentoPage);
+    const responsavel = { id: 8, nome: 'João', email: 'joao@example.com' };
+    const mesaFixa: Mesa = {
+      ...mesa,
+      id: 45,
+      codigo: '045',
+      tipo: 'FIXA',
+      responsavel,
+    };
+    http.expectOne('/api/mesas').flush([mesa, mesaFixa]);
+    fixture.componentInstance.onDataChange('2026-10-28');
+    fixture.detectChanges();
+    consulta().flush([mesa]);
+    fixture.detectChanges();
+
+    fixture.componentInstance.solicitanteSelecionado.set(responsavel.id);
+    fixture.componentInstance.selecionarMesa(mesa);
+    fixture.componentInstance.confirmarReserva();
+    const request = http.expectOne('/api/reservas');
+    expect(request.request.body).toEqual({
+      mesaId: mesa.id,
+      data: '2026-10-28',
+      solicitanteId: responsavel.id,
+    });
+    const detalhe = `${responsavel.nome} já possui a mesa fixa ${mesaFixa.codigo} vinculada. Remova o vínculo antes de realizar uma reserva para essa pessoa.`;
+    request.flush(
+      { code: 'USUARIO_COM_MESA_FIXA', detail: detalhe, mesa: { id: mesaFixa.id, codigo: mesaFixa.codigo } },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+    consulta().flush([mesa]);
+    expect(mockToastService.erro).toHaveBeenCalledWith('Reserva não permitida', detalhe);
+    expect(mockToastService.sucesso).not.toHaveBeenCalled();
   });
 
   it('encerra a sessão e retorna ao login quando a confirmação recebe 401', () => {
@@ -152,37 +242,112 @@ describe('Agendamento integrado à reserva diária', () => {
     consulta('2026-10-29').flush([]);
   });
 
+  it('remove a seleção ao clicar novamente na mesma mesa e permite selecionar de novo', () => {
+    const fixture = abrir();
+    const card = fixture.nativeElement.querySelector('.mesa-card') as HTMLElement;
+    expect(card.getAttribute('aria-selected')).toBe('true');
+
+    card.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.mesaSelecionada()).toBeNull();
+    expect(card.classList.contains('mesa-card--selecionada')).toBe(false);
+    expect(card.getAttribute('aria-selected')).toBe('false');
+    fixture.componentInstance.confirmarReserva();
+    http.expectNone('/api/reservas');
+    fixture.componentInstance.irParaMapa();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      ['/mapa'], { queryParams: { data: '2026-10-28', mesaId: null } },
+    );
+
+    card.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.mesaSelecionada()?.id).toBe(44);
+    expect(card.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('fecha o resumo e limpa a seleção sem confirmar a reserva', () => {
+    const fixture = abrir();
+    const fechar = fixture.nativeElement.querySelector(
+      'button[aria-label="Fechar resumo da reserva"]',
+    ) as HTMLButtonElement;
+
+    expect(fechar).not.toBeNull();
+    expect(fechar.disabled).toBe(false);
+    fechar.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.mesaSelecionada()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.resumo-reserva')).toBeNull();
+    http.expectNone('/api/reservas');
+  });
+
+  it('alterna a seleção da mesa pelo teclado', () => {
+    const fixture = abrir();
+    const card = fixture.nativeElement.querySelector('.mesa-card') as HTMLElement;
+    for (const key of ['Enter', ' ']) {
+      card.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.mesaSelecionada()).toBeNull();
+      card.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.mesaSelecionada()?.id).toBe(44);
+    }
+  });
+
   it('preserva a data na navegação para a planta', () => {
     const fixture = abrir();
     fixture.componentInstance.irParaMapa();
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/mapa'], { queryParams: { data: '2026-10-28', mesaId: 44 } });
   });
 
-  it('identifica o próprio administrador sem oferecer reserva em nome de terceiros', () => {
+  it('usa o administrador autenticado como solicitante inicial', () => {
     const fixture = abrir('ADMIN');
-    
-    // Mock da chamada de usuários ativos para admin
-    http.expectOne('/api/admin/usuarios').flush([
-      { id: 7, nome: 'Maria', email: 'maria@teste.com' },
-      { id: 8, nome: 'João', email: 'joao@teste.com' }
-    ]);
+    expect(fixture.nativeElement.querySelector('.solicitante-selecionado__nome').textContent).toContain('Maria');
+  });
+
+  it('busca solicitantes no backend, permite selecionar e envia o ID na reserva administrativa', async () => {
+    const fixture = abrir('ADMIN');
+    const campo = fixture.nativeElement.querySelector('#solicitante-busca') as HTMLInputElement;
+    campo.value = 'joao@';
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
-    
-    // Para admin, o solicitante padrão é o próprio usuário (Maria, id=7)
-    expect(fixture.componentInstance.solicitanteSelecionado()).toBe(7);
-    
-    // Foca o input para abrir o dropdown e verificar a seleção
-    const solicitanteInput = fixture.nativeElement.querySelector('#solicitante-busca');
-    solicitanteInput.focus();
+
+    expect(fixture.componentInstance.solicitanteSelecionado()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.botao--confirmar').disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(250);
+    const busca = http.expectOne(request =>
+      request.url === '/api/admin/usuarios/busca' && request.params.get('termo') === 'joao@'
+    );
+    busca.flush([{ id: 8, nome: 'João Pereira', email: 'joao@teste.com', perfil: 'USUARIO', ativo: true }]);
     fixture.detectChanges();
-    
-    // O dropdown deve mostrar Maria como selecionada
-    const opcaoSelecionada = fixture.nativeElement.querySelector('.solicitante-busca__opcao--selecionado');
-    expect(opcaoSelecionada).toBeTruthy();
-    expect(opcaoSelecionada.textContent).toContain('Maria');
-    
-    // Não deve mostrar texto "reservar para outros"
-    expect(fixture.nativeElement.textContent).not.toContain('reservar para outros');
+
+    const opcao = fixture.nativeElement.querySelector('.solicitante-busca__opcao') as HTMLButtonElement;
+    expect(opcao.textContent).toContain('João Pereira');
+    opcao.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.solicitanteSelecionado()).toBe(8);
+
+    campo.value = 'joao@';
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(250);
+    http.expectOne(request =>
+      request.url === '/api/admin/usuarios/busca' && request.params.get('termo') === 'joao@'
+    ).flush([{ id: 8, nome: 'João Pereira', email: 'joao@teste.com', perfil: 'USUARIO', ativo: true }]);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.solicitante-busca__opcao') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.solicitanteSelecionado()).toBe(8);
+    expect(fixture.nativeElement.querySelector('.botao--confirmar').disabled).toBe(false);
+    expect(fixture.nativeElement.querySelector('.solicitante-selecionado__nome').textContent).toContain('João Pereira');
+
+    fixture.nativeElement.querySelector('.botao--confirmar').click();
+    const confirmacao = http.expectOne('/api/reservas');
+    expect(confirmacao.request.body).toEqual({ mesaId: 44, data: '2026-10-28', solicitanteId: 8 });
+    confirmacao.flush({ id: 9, status: 'CONFIRMADA', data: '2026-10-28', mesa, solicitante: { id: 8 } });
+    fixture.detectChanges();
+    http.expectOne(request => request.url === '/api/mesas/disponiveis' && request.params.get('data') === '2026-10-27').flush([]);
   });
 
   it('usa a data digitada no campo na consulta, no resumo e na confirmação diária', () => {
@@ -190,14 +355,14 @@ describe('Agendamento integrado à reserva diária', () => {
     alterarCampo(fixture, '2026-10-29');
     expect(fixture.componentInstance.mesaSelecionada()).toBeNull();
     expect(fixture.componentInstance.carregandoMesas()).toBe(true);
-    expect(fixture.nativeElement.querySelector('.mesa-item')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.mesa-card')).toBeNull();
     fixture.componentInstance.selecionarMesa(mesa);
     fixture.componentInstance.confirmarReserva();
     http.expectNone('/api/reservas');
     const novaMesa = { ...mesa, id: 53, codigo: '053', ocupante: 'Teste' };
     consulta('2026-10-29').flush([novaMesa]);
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('.mesa-item').click();
+    fixture.nativeElement.querySelector('.mesa-card').click();
     fixture.detectChanges();
     // Data aparece no primeiro item do grid (label "Data")
     const valores = fixture.nativeElement.querySelectorAll('.resumo__info-value');
@@ -258,7 +423,7 @@ describe('Agendamento integrado à reserva diária', () => {
     consulta().flush([mesa]);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.filtro-data__erro')).toBeNull();
-    fixture.nativeElement.querySelector('.mesa-item').click();
+    fixture.nativeElement.querySelector('.mesa-card').click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.botao--confirmar').disabled).toBe(false);
   });
@@ -270,6 +435,6 @@ describe('Agendamento integrado à reserva diária', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.filtro-data__erro').textContent).toContain('Data recusada pelo servidor');
     expect(fixture.componentInstance.reserva.disponibilidadeAtual()).toBe(false);
-    expect(fixture.nativeElement.querySelector('.mesa-item')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.mesa-card')).toBeNull();
   });
 });

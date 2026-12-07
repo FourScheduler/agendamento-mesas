@@ -1,51 +1,73 @@
 <main class="login-page">
+  <section class="apresentacao" aria-labelledby="titulo-apresentacao">
+    <p class="marca">FourScheduler</p>
+    <h1 id="titulo-apresentacao">Seu espaço para trabalhar melhor.</h1>
+    <p>Encontre sua mesa, consulte o mapa e acompanhe suas reservas em um só lugar.</p>
+    <svg class="ilustracao" viewBox="0 0 240 180" fill="none" stroke="currentColor"
+      stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="65" y="20" width="110" height="70" rx="10" />
+      <path d="M120 90v28m-28 0h56M20 135h200M35 135v40m170-40v40M15 115h28m154 0h28" />
+    </svg>
+  </section>
   <section class="login cartao" aria-labelledby="titulo-login">
     <div class="cartao__cabecalho">
-      <h2 id="titulo-login">Entre para acessar o Agendamento de Mesas</h2>
-      <p>Use sua conta de demonstração para consultar as mesas.</p>
+      <h2 id="titulo-login">Boas-vindas</h2>
+      <p>Use sua conta corporativa para acessar o Agendamento de Mesas.</p>
     </div>
-    <form #form="ngForm" (ngSubmit)="entrar()">
-      <div class="campo">
-        <label class="campo__rotulo" for="email">E-mail</label>
-        <input
-          class="campo__entrada"
-          id="email"
-          name="email"
-          type="email"
-          [(ngModel)]="email"
-          required
-          email
-          autocomplete="username"
-          [disabled]="entrando()"
-          autofocus
-        />
-      </div>
-      <div class="campo">
-        <label class="campo__rotulo" for="senha">Senha</label>
-        <input
-          class="campo__entrada"
-          id="senha"
-          name="senha"
-          type="password"
-          [(ngModel)]="senha"
-          required
-          autocomplete="current-password"
-          [disabled]="entrando()"
-        />
-      </div>
-      @if (erro()) {
-      <p role="alert" class="campo__erro">{{ erro() }}</p>
+    <div class="login__acoes">
+      <a class="botao entrar entrar-microsoft" [href]="urlMicrosoft"
+        [attr.aria-disabled]="entrando() || conectandoMicrosoft() ? 'true' : null"
+        (click)="prepararMicrosoft($event)">
+        <span class="microsoft-simbolo" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        Entrar com a Microsoft
+      </a>
+      @if (conectandoMicrosoft()) {
+        <p class="login__status" role="status">Conectando com a Microsoft…</p>
       }
-      <button
-        class="botao entrar"
-        type="submit"
-        [disabled]="form.invalid || entrando()"
-      >
-        {{ entrando() ? 'Entrando…' : 'Entrar e acessar agendamento' }}
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M5 12h14m-5-5 5 5-5 5" />
-        </svg>
-      </button>
-    </form>
+      @if (erro()) {
+        <p role="alert" class="campo__erro">{{ erro() }}</p>
+      }
+      <details class="login-local">
+        <summary>Entrar com e-mail e senha</summary>
+        <form #form="ngForm" (ngSubmit)="entrar()">
+          <div class="campo">
+            <label class="campo__rotulo" for="email">E-mail</label>
+            <input
+              class="campo__entrada"
+              id="email"
+              name="email"
+              type="email"
+              placeholder="Digite seu e-mail"
+              [(ngModel)]="email"
+              required
+              email
+              autocomplete="username"
+              [disabled]="entrando() || conectandoMicrosoft()"
+            />
+          </div>
+          <div class="campo">
+            <label class="campo__rotulo" for="senha">Senha</label>
+            <input
+              class="campo__entrada"
+              id="senha"
+              name="senha"
+              type="password"
+              placeholder="Digite sua senha"
+              [(ngModel)]="senha"
+              required
+              autocomplete="current-password"
+              [disabled]="entrando() || conectandoMicrosoft()"
+            />
+          </div>
+          <button
+            class="botao entrar"
+            type="submit"
+            [disabled]="form.invalid || entrando() || conectandoMicrosoft()"
+          >
+            {{ entrando() ? 'Entrando…' : 'Entrar' }}
+          </button>
+        </form>
+      </details>
+    </div>
   </section>
 </main>

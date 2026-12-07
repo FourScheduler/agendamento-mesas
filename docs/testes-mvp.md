@@ -2,28 +2,33 @@
 
 Cenários que o backend deve cobrir com testes automatizados. Cada cenário referencia a regra em [fluxo-mvp](fluxo-mvp.md) e o contrato em [contratos-api-mvp](contratos-api-mvp.md).
 
-A issue #7 implementa criação diária com confirmação direta, autoria e serialização. A listagem própria possui filtros e ordenação estável cobertos por testes. Cancelamento próprio e gestão de mesas estão implementados; gestão administrativa de reservas continua planejada.
+A issue #7 implementa criação diária com confirmação direta, autoria e serialização. Listagem própria/administrativa e cancelamento estão cobertos por testes.
 
-## Administração de mesas (#37)
+Para datas e fuso horário no frontend, consulte o [roteiro de validação da issue #75](validacao-issue-75.md), com os cenários de virada de dia e comandos de teste.
 
-`MesaAdminApiTests` cobre as rotas com commits reais em H2. `MesaAdminMySqlTests`
-repete a mesma suíte em MySQL quando `TEST_MYSQL_URL` aponta um schema exclusivo `_test`.
-O CI configura esse banco; sem a variável, somente as suítes MySQL são ignoradas.
+## Entrada pelo mapa e retorno à lista
 
-- `401` sem token ou com token expirado e `403` para usuário comum em todas as rotas administrativas.
-- Usuários ativos por nome/ID, respostas mínimas e lista vazia no serviço.
-- Mesas por código, inclusive inativas e fixas legadas sem responsável; dados do responsável somente no DTO administrativo.
-- Fixação/troca/desfixação, rejeição de usuário inativo/inexistente, segunda mesa por usuário e atribuição em mesa inativa.
-- Inativação exige desfixar, inclusive com responsável inativo; ativação preserva o tipo e não atribui automaticamente.
-- Reservas `PENDENTE`/`CONFIRMADA` de hoje em diante impedem fixar a mesa, atribuir o usuário ou inativar a mesa. Passadas e canceladas não impedem.
-- Usuário com atribuição fixa recebe `409` ao reservar; após desfixação ou troca pode reservar novamente.
-- `/api/mesas/minha-fixa` identifica apenas o usuário do token, ignorando tentativa de escolher outro usuário.
-- Cancelamento preserva tipo, ativação, atribuição e autoria; timestamp usa o relógio do sistema no fuso do projeto.
-- Rollback não deixa vínculo parcial; o banco rejeita vínculo duplicado, mesa atribuída inativa ou `LIVRE`.
-- Disputas: duas mesas para o mesmo usuário, dois responsáveis para a mesma mesa, fixação/inativação, fixação/reserva por mesa ou usuário e inativação/reserva.
+`app.routes.spec.ts` cobre raiz autenticada e acesso ao login para ADMIN e
+USUARIO, entrada anônima, inicialização por link direto com token persistido,
+rejeição de token expirado e preservação dos parâmetros de data/mesa.
+Os botões Listar mesas do mapa e da administração são acionados, verificando
+texto acessível e destino `/agendamento`. Em Minhas reservas, o teste aciona
+Ver Mapa e verifica o destino `/mapa` para ADMIN e USUARIO.
+`login-page.spec.ts` cobre o destino `/mapa` após autenticação dos dois perfis;
+`reserva-diaria.spec.ts` verifica o clique em Listar mesas levando data e mesa.
 
-`MigracaoResponsavelTests` migra V1–V4 com seed e reserva existente para V5,
-confere preservação dos registros e reaplicação sem alterações.
+Voltar/avançar é exercitado com o Router e a plataforma de navegação de testes do
+Angular, verificando a URL restaurada e a consulta de disponibilidade na data.
+A atualização da página é representada por uma inicialização sem sessão em
+memória, apenas com token persistido e URL direta. Esses testes não substituem
+um navegador real nem validam o fallback de rotas do servidor de hospedagem.
+
+Para conferência manual no ambiente publicado, repetir com ADMIN e USUARIO:
+entrar pela raiz, atualizar `/mapa?data=AAAA-MM-DD&mesaId=ID` com dados válidos,
+clicar Listar mesas e usar voltar/avançar. Conferir data, seleção quando válida,
+título da tela e ausência de erro 404 ao atualizar. Com token expirado, conferir
+o login e os parâmetros de retorno. O resultado visual/manual deve ser registrado
+separadamente; não é comprovado pela suíte jsdom.
 
 ## Datas inválidas (`400`)
 
@@ -62,12 +67,23 @@ Regra de "hoje" avaliada em `America/Sao_Paulo`, independente do fuso do ambient
 | 19 | Cancelamento libera | Cancelar reserva de `D` e re-reservar a mesa em `D` | `201` |
 | 20 | Cancelada não bloqueia usuário | Usuário com reserva `CANCELADA` em `D` cria outra em `D` | `201` |
 
+`ReservaApiTests` também verifica o bloqueio de beneficiário com mesa vinculada
+ativa, inativa ou com tipo legado `LIVRE` (`409`, código `USUARIO_COM_MESA_FIXA`,
+ID/código da mesa e mensagem específica, sem inserção), inclusive na reserva feita
+por administrador para outro usuário. A mesa fixa do administrador não impede uma
+reserva para solicitante sem vínculo. São cobertos a liberação após desfixar, nome
+em `ocupante` sem vínculo, mesa fixa de outro usuário e preservação de reservas
+existentes. Esses cenários são herdados pela suíte MySQL.
+
 ## Confirmação direta e concorrência
 
 | Cenário | Esperado |
 | --- | --- |
 | POST autenticado com mesa/data válidas | `201`, `CONFIRMADA`, timestamps e solicitante do token; dados visíveis em outra transação após a resposta |
 | Request com `usuarioId` e `solicitante` de terceiro | Campos ignorados; reserva pertence ao usuário do token |
+| Admin busca solicitante por nome ou e-mail | `GET /api/admin/usuarios/busca?termo=...` retorna usuários ativos correspondentes, até 20 resultados |
+| Admin cria reserva para solicitante ativo escolhido | `201`; reserva pertence ao ID enviado em `solicitanteId` |
+| Usuário comum envia `solicitanteId` | `403`; nenhuma reserva criada |
 | Duas requisições, usuários diferentes, mesma mesa/data, reservas inicialmente vazias | Um `201`, um `409`, uma reserva persistida |
 | Mesmo usuário, mesas diferentes, mesma data | Um `201`, um `409`, uma reserva persistida |
 | Usuários e mesas diferentes | Ambas confirmam |
@@ -91,12 +107,39 @@ troca rápida de datas, carregamento, resposta vazia, erro e nova tentativa.
 A confirmação é bloqueada até concluir a consulta da data atual, mesmo se um
 evento antigo tentar selecionar uma mesa durante a atualização. O resumo usa
 dia inteiro e a data de confirmação é a mesma enviada na consulta.
+Antes do POST, o frontend recalcula o dia no fuso de São Paulo e bloqueia uma
+data que tenha expirado desde a consulta, sem depender da execução de um timer.
 
 `data-reserva.spec.ts` cobre formato, datas inexistentes, fuso de São Paulo e os
 limites inclusivos da janela. O backend mantém sua validação autoritativa.
 Ver [descrição atualizada da issue #11](issue-11-filtro-data.md).
 
 ## Cancelamento
+
+Roteiro para conferência manual e resumo das alterações da #87:
+[Validação da issue #87](validacao-issue-87.md).
+
+`ReservaApiTests` e a suíte herdada `ReservaMySqlTests` verificam preservação de tipo
+`LIVRE`/`FIXA`, ativação, responsável e ocupante textual, inclusive mesas legadas
+inativas e reserva antiga cuja mesa passou a ser fixa. O relógio fixo confirma o
+timestamp em São Paulo. São cobertos rollback integral, dois cancelamentos
+simultâneos (um `200`, um `409`), nova reserva/inativação aguardando o commit,
+cancelamento concorrente com fixação/inativação sobre reserva antiga e nova reserva
+do mesmo usuário sem duplicação. São cobertas disputas entre dono e administrador
+e entre dois administradores, inclusive para beneficiário inativo e mesa fixa
+inativa, preservando sua configuração. Usuário comum recebe `403` para reserva
+alheia. O beneficiário pode cancelar diária criada por administrador, preservando
+beneficiário, autor, mesa, data e timestamps anteriores. Cancelamento repetido
+retorna `409`, e uma disputa entre beneficiário e administrador produz um `200`
+e um `409`. Rollback também é verificado para diária de autoria administrativa.
+
+A cobertura da #87 inclui diária administrativa passada e estado legado PENDENTE
+na API, sem novo prazo, e cancelamento sem remover o vínculo de mesa que passou
+a ser fixa/inativa. O beneficiário continua sem permissão para desfixar a mesa.
+Minhas reservas testa confirmação e sucesso somente após resposta, preservação
+do cartão de mesa fixa e ausência da antiga orientação de procurar o administrador.
+As restrições existentes de data/estado dessa tela são preservadas. O mapa testa
+CONFIRMADA/PENDENTE, atualização da disponibilidade e bloqueio para terceiro.
 
 | # | Cenário | Esperado |
 | --- | --- | --- |
@@ -125,17 +168,74 @@ Ver [descrição atualizada da issue #11](issue-11-filtro-data.md).
 | 46 | Login com credenciais válidas | `200` com `token`, `tipo: Bearer` e `usuario` (id, nome, email, perfil) |
 | 47 | `GET /api/auth/perfil` com token válido | `200` com id e nome do usuário do token |
 | 48 | Usuário desativado após o login usa o token | `401` (checagem por request) |
-| 49 | Campos `usuarioId`/`solicitante` manipulados no body | ignorados; identidade vem do token |
+| 49 | Campos `usuarioId`/`solicitante` manipulados no body | ignorados; solicitante padrão continua sendo o usuário do token |
 | 50 | Credenciais e token não aparecem nos logs | ausentes do output de log |
 | 51 | Admin cria usuário via `POST /api/admin/usuarios` | `201` com id gerado; senha gravada como hash |
 | 52 | Criação com e-mail já cadastrado | `409` |
 | 53 | Criação com senha com menos de 6 caracteres | `400` |
 | 54 | Login retorna mesmo erro para e-mail inexistente e senha errada | `401` idêntico |
 
+## Ocupante diário da mesa
+
+`OcupacaoDiariaApiTests` e `OcupacaoDiariaMySqlTests` verificam a consulta
+`/api/mesas/com-ocupacao`: identificação do solicitante real por ID, nome e e-mail,
+inclusive na reserva feita pelo administrador, sem senha/hash; usuários distintos
+em dias distintos; ausência de reserva e cancelamento retornando ocupante nulo;
+reservas legadas pendentes; preservação da identidade após desativar o usuário;
+independência entre ocupante diário, texto cadastral e responsável fixo.
+
+Também cobrem autenticação, data ISO inválida, data omitida usando o relógio de
+São Paulo, consulta histórica/futura, filtro de código, lista vazia e duplicidade
+legada apresentada por maior ID sem modificar registros. Um teste compara a
+quantidade de consultas com duas e 22 mesas para evitar uma busca de ocupação por
+mesa. Todos os cenários são repetidos em H2 e MySQL no schema exclusivo `_test`.
+
 ## Administrador
+
+`AdminMesaApiTests` verifica as cinco rotas de alteração de mesa: `401` para
+ausência de token ou token inválido, `403` para usuário comum, `404` para mesa
+inexistente e `400` para ID malformado. Fixação e troca também cobrem usuário
+inexistente ou inativo. Entradas ausentes, `null`, valores inválidos e corpos
+malformados verificam as mensagens administrativas, o envelope de erro e a
+preservação dos dados. Há um conflito `409` de cada operação e sucesso com o
+formato de `MesaResponse`, incluindo responsável e referência visual.
+
+`ConcorrenciaAdministrativaApiTests` e `ConcorrenciaAdministrativaMySqlTests`
+verificam fixação/inativação/tipo contra criação de reserva na mesma mesa,
+atribuição/troca contra reserva do usuário em outra mesa, bloqueio por reservas
+`PENDENTE`/`CONFIRMADA` de hoje em diante e liberação para passadas/canceladas.
+As disputas produzem um sucesso e um `409`; não há cancelamento automático.
+Testes com espera controlada verificam que desfixar preserva a ativação atual e
+recusa contexto cujo responsável mudou enquanto aguardava, sem sobrescrever o novo vínculo.
+
+`ResponsavelUnicoApiTests` cobre fixação e troca recusadas quando o usuário já tem
+outra mesa, preservação dos vínculos após erro, manutenção do próprio responsável,
+mesa vinculada inativa, liberação após desfixar/trocar, várias mesas com responsável
+`NULL`, violação direta da restrição no banco e duas disputas concorrentes entre
+administradores. `ResponsavelUnicoMySqlTests` repete a suíte no schema `_test`.
+
+A suíte também cobre recusa de fixação de mesa livre inativa, atribuição em fixa
+legada inativa, troca recusada preservando responsável anterior e alteração direta
+de tipo sem contornar o bloqueio. Ativar primeiro permite concluir a operação;
+desfixar uma mesa legada inativa continua removendo o vínculo sem ativá-la.
+
+Inativação com vínculo é recusada para responsável ativo ou inativo, inclusive
+tipos inconsistentes e mesas já inativas com vínculo legado. Os testes verificam
+preservação de ativação/tipo/responsável após erro, liberação após desfixar,
+inativação sem responsável preservando `LIVRE`/`FIXA`, repetição sem vínculo e
+ativação de mesa legada sem remover responsável. Disputas de fixação/atribuição
+contra inativação resultam em um `200` e um `409`, sem estado final inconsistente,
+tanto em H2 quanto em MySQL.
+
+`MigracaoResponsavelUnicoTests` aplica V9 sobre V8 com dados: verifica preservação
+de mesas, usuários e reservas, reaplicação sem efeito e recusa de dados duplicados
+sem remoção automática de vínculos.
 
 | # | Cenário | Esperado |
 | --- | --- | --- |
+| 55 | Buscar usuários ativos por nome/e-mail | `GET /api/admin/usuarios/busca?termo=...` retorna no máximo 20 correspondências |
+| 56 | Admin cria reserva com `solicitanteId` ativo | `201`; resposta e registro identificam o usuário selecionado |
+| 57 | Usuário comum chama busca ou envia `solicitanteId` | `403`; sem dados retornados ou reserva criada |
 | 37 | Listar reservas com filtros (`data`, `usuarioId`, `status`) | `200` com `solicitante` em cada item |
 | 38 | Admin cancela reserva de terceiro | `200`, `CANCELADA` |
 | 39 | Alternar mesa `LIVRE` → `FIXA` | `200`; sai de `/disponiveis` |

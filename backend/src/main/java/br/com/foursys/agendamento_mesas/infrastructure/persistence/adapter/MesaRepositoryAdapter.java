@@ -41,23 +41,23 @@ public class MesaRepositoryAdapter implements MesaRepositoryPort {
     }
 
     @Override
-    public Optional<Long> buscarResponsavelId(Long id) {
-        return mesaRepository.buscarResponsavelId(id);
-    }
-
-    @Override
-    public Optional<Mesa> buscarPorResponsavelId(Long usuarioId) {
-        return mesaRepository.findByResponsavelId(usuarioId);
-    }
-
-    @Override
-    public List<Mesa> buscarTodosComResponsavelPorCodigoAsc() {
-        return mesaRepository.buscarTodosComResponsavelPorCodigoAsc();
+    public Optional<Long> buscarResponsavelId(Long mesaId) {
+        return mesaRepository.buscarResponsavelId(mesaId);
     }
 
     @Override
     public List<Mesa> buscarTodosPorCodigoAsc() {
         return mesaRepository.findAllByOrderByCodigoAsc();
+    }
+
+    @Override
+    public List<Mesa> buscarPorTrechoCodigoAsc(String termo) {
+        return mesaRepository.findAllByCodigoContainingOrderByCodigoAsc(termo);
+    }
+
+    @Override
+    public List<Mesa> buscarPorTrechoCodigoOuRegiaoAsc(String termo) {
+        return mesaRepository.findAllByCodigoContainingIgnoreCaseOrRegiaoContainingIgnoreCaseOrderByCodigoAsc(termo, termo);
     }
 
     @Override
@@ -83,5 +83,15 @@ public class MesaRepositoryAdapter implements MesaRepositoryPort {
     @Override
     public boolean existePorCodigo(String codigo) {
         return mesaRepository.existsByCodigo(codigo);
+    }
+
+    @Override
+    public Optional<Mesa> buscarPorResponsavelId(Long usuarioId) {
+        return mesaRepository.findByResponsavel_Id(usuarioId);
+    }
+
+    @Override
+    public boolean existeOutraMesaPorResponsavelId(Long usuarioId, Long mesaId) {
+        return mesaRepository.existsByResponsavel_IdAndIdNot(usuarioId, mesaId);
     }
 }

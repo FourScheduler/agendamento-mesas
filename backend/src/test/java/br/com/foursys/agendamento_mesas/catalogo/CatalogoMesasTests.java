@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 
@@ -45,15 +46,73 @@ class CatalogoMesasTests {
     @Autowired UsuarioRepositoryPort usuarios;
     @Autowired ReservaRepositoryPort reservas;
     @Autowired JwtService jwt;
+    @Autowired Clock relogio;
 
     @Test
-    void catalogoAutenticadoIncluiInativaEReferenciaVisualSemDisponibilidadeGlobal() throws Exception {
+    void consultaOcupacaoPorDataPreservaCatalogoEFiltraCodigo() throws Exception {
+        LocalDate data = LocalDate.now(relogio);
+        var usuario = usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow();
+        Mesa pendente = repository.salvar(new Mesa(null, "9901", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
+        Mesa confirmada = repository.salvar(new Mesa(null, "9902", "DEMO", TipoMesa.FIXA, true, "DEMO", 0, 0, null));
+        Mesa cancelada = repository.salvar(new Mesa(null, "9903", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
+        Mesa outraData = repository.salvar(new Mesa(null, "9904", "DEMO", TipoMesa.LIVRE, false, "DEMO", 0, 0, null));
+        confirmada.setResponsavel(usuario);
+        reservas.salvar(new Reserva(pendente, usuario, data, StatusReserva.PENDENTE));
+        reservas.salvar(new Reserva(confirmada, usuario, data, StatusReserva.CONFIRMADA));
+        reservas.salvar(new Reserva(cancelada, usuario, data, StatusReserva.CANCELADA));
+        reservas.salvar(new Reserva(outraData, usuario, data.plusDays(1), StatusReserva.CONFIRMADA));
+        reservas.sincronizar();
+        String token = "Bearer " + jwt.gerarToken(usuario);
+
+        mvc.perform(get("/api/mesas/com-ocupacao")
+                        .param("data", data.toString())
+                        .param("termo", "Mesa 990")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].codigo").value("9901"))
+                .andExpect(jsonPath("$[0].ocupada").value(true))
+                .andExpect(jsonPath("$[1].ocupada").value(true))
+                .andExpect(jsonPath("$[1].tipo").value("FIXA"))
+                .andExpect(jsonPath("$[1].responsavel.id").value(usuario.getId()))
+                .andExpect(jsonPath("$[1].referenciaVisual.planta").value("DEMO"))
+                .andExpect(jsonPath("$[2].ocupada").value(false))
+                .andExpect(jsonPath("$[3].ocupada").value(false))
+                .andExpect(jsonPath("$[3].ativa").value(false));
+
+        mvc.perform(get("/api/mesas/com-ocupacao")
+                        .param("termo", "9901")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].ocupada").value(true));
+
+        mvc.perform(get("/api/mesas/com-ocupacao")
+                        .param("data", data.plusDays(1).toString())
+                        .param("termo", "9901")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].ocupada").value(false));
+    }
+
+    @Test
+    void consultaOcupacaoExigeAutenticacaoEDataIso() throws Exception {
+        mvc.perform(get("/api/mesas/com-ocupacao"))
+                .andExpect(status().isUnauthorized());
+        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow());
+        mvc.perform(get("/api/mesas/com-ocupacao")
+                        .param("data", "data-invalida")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void catalogoAutenticadoIncluiTodasAtivasEReferenciaVisualSemDisponibilidadeGlobal() throws Exception {
         String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow());
         String resposta = mvc.perform(get("/api/mesas").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(115))
                 .andExpect(jsonPath("$[4].codigo").value("005"))
-                .andExpect(jsonPath("$[4].ativa").value(false))
+                .andExpect(jsonPath("$[4].ativa").value(true))
                 .andExpect(jsonPath("$[43].id").value(44))
                 .andExpect(jsonPath("$[43].codigo").value("044"))
                 .andExpect(jsonPath("$[43].regiao").value("TAMBORÉ"))
@@ -70,6 +129,39 @@ class CatalogoMesasTests {
     @Test
     void catalogoExigeAutenticacao() throws Exception {
         mvc.perform(get("/api/mesas")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void buscaPorCodigoNoBancoAceitaNumeroOuPrefixoMesa() throws Exception {
+        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow());
+
+        for (String termo : List.of("m", "me", "mesa", "abc", "TAMBORÉ", "  ")) {
+            mvc.perform(get("/api/mesas")
+                            .param("termo", termo)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(115));
+        }
+
+        String buscaNumerica = mvc.perform(get("/api/mesas")
+                        .param("termo", "10")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(12))
+                .andExpect(jsonPath("$[0].codigo").value("010"))
+                .andExpect(jsonPath("$[1].codigo").value("100"))
+                .andExpect(jsonPath("$[11].codigo").value("110"))
+                .andReturn().getResponse().getContentAsString();
+
+        for (String termo : List.of("Mesa 10", "abc 10", "  MESA 10  ")) {
+            String buscaComTexto = mvc.perform(get("/api/mesas")
+                            .param("termo", termo)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(buscaComTexto).isEqualTo(buscaNumerica);
+        }
     }
 
     @Test
@@ -96,12 +188,12 @@ class CatalogoMesasTests {
         LocalDate data = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"))
                 .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
         var usuario = usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow();
-        Mesa pendente = repository.salvar(new Mesa(null, "901", "DEMO", TipoMesa.LIVRE, true, null, "DEMO", 10, 20, null));
-        Mesa confirmada = repository.salvar(new Mesa(null, "902", "DEMO", TipoMesa.LIVRE, true, null, "DEMO", 30, 40, null));
-        Mesa cancelada = repository.salvar(new Mesa(null, "903", "DEMO", TipoMesa.LIVRE, true, null, "DEMO", 50, 60, null));
-        Mesa outraData = repository.salvar(new Mesa(null, "904", "DEMO", TipoMesa.LIVRE, true, null, "DEMO", 70, 80, null));
-        repository.salvar(new Mesa(null, "905", "DEMO", TipoMesa.FIXA, true, null, "DEMO", 90, 100, null));
-        repository.salvar(new Mesa(null, "906", "DEMO", TipoMesa.LIVRE, false, null, "DEMO", 110, 120, null));
+        Mesa pendente = repository.salvar(new Mesa(null, "901", "DEMO", TipoMesa.LIVRE, true, "DEMO", 10, 20, null));
+        Mesa confirmada = repository.salvar(new Mesa(null, "902", "DEMO", TipoMesa.LIVRE, true, "DEMO", 30, 40, null));
+        Mesa cancelada = repository.salvar(new Mesa(null, "903", "DEMO", TipoMesa.LIVRE, true, "DEMO", 50, 60, null));
+        Mesa outraData = repository.salvar(new Mesa(null, "904", "DEMO", TipoMesa.LIVRE, true, "DEMO", 70, 80, null));
+        repository.salvar(new Mesa(null, "905", "DEMO", TipoMesa.FIXA, true, "DEMO", 90, 100, null));
+        repository.salvar(new Mesa(null, "906", "DEMO", TipoMesa.LIVRE, false, "DEMO", 110, 120, null));
 
         reservas.salvar(new Reserva(pendente, usuario, data, StatusReserva.PENDENTE));
         reservas.salvar(new Reserva(confirmada, usuario, data, StatusReserva.CONFIRMADA));
@@ -139,17 +231,20 @@ class CatalogoMesasTests {
     }
 
     @Test
-    void elegibilidadeRecusaInativaMesmoQuandoLivreEFixaENaoEncontrada() {
-        Mesa inativa = repository.salvar(new Mesa(null, "999", "DEMO", TipoMesa.LIVRE, false, null, "DEMO", 0, 0, null));
+    void elegibilidadeRecusaInativaEFixaENaoEncontradaMasAceitaLivres() {
+        Mesa inativa = repository.salvar(new Mesa(null, "999", "DEMO", TipoMesa.LIVRE, false, "DEMO", 0, 0, null));
+        Mesa fixa = repository.salvar(new Mesa(null, "998", "DEMO", TipoMesa.FIXA, true, "DEMO", 0, 0, null));
         assertThatThrownBy(() -> service.obterParaReserva(inativa.getId()))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         erro -> assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.CONFLICT))
                 .hasMessageContaining("inativa");
-        assertThatThrownBy(() -> service.obterParaReserva(repository.buscarPorCodigo("001").orElseThrow().getId()))
+        assertThatThrownBy(() -> service.obterParaReserva(fixa.getId()))
                 .hasMessageContaining("fixa");
         assertThatThrownBy(() -> service.obterParaReserva(-1L))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         erro -> assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(service.obterParaReserva(repository.buscarPorCodigo("001").orElseThrow().getId()).getCodigo())
+                .isEqualTo("001");
         assertThat(service.obterParaReserva(repository.buscarPorCodigo("044").orElseThrow().getId()).getCodigo())
                 .isEqualTo("044");
     }
@@ -168,7 +263,9 @@ class CatalogoMesasTests {
             if (anterior != null) assertThat(catalogo).isEqualTo(anterior);
             anterior = catalogo;
             assertThat(flyway.migrate().migrationsExecuted).isZero();
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mesas WHERE ativa = FALSE", Integer.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mesas WHERE ativa = FALSE", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mesas WHERE tipo = 'LIVRE'", Integer.class)).isEqualTo(115);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mesas WHERE tipo = 'FIXA'", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reservas", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM (SELECT planta, posicao_x, posicao_y FROM mesas GROUP BY planta, posicao_x, posicao_y) p", Integer.class)).isEqualTo(115);
         }

@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -48,6 +50,7 @@ public class ReservaApiTests {
     @Autowired PlatformTransactionManager transactionManager;
     Usuario maria;
     Usuario joao;
+    Usuario admin;
     Mesa mesa;
     Mesa outraMesa;
 
@@ -63,13 +66,27 @@ public class ReservaApiTests {
     void prepararBanco() {
         reservas.deletarTodos();
         mesas.deletarTodos();
-reservas.deletarTodos();
-        mesas.deletarTodos();
         usuarios.deletarTodos();
         maria = usuarios.salvar(new Usuario("Maria", "maria@teste.com", "hash", PerfilUsuario.USUARIO, true));
         joao = usuarios.salvar(new Usuario("João", "joao@teste.com", "hash", PerfilUsuario.USUARIO, true));
+        admin = usuarios.salvar(new Usuario("Admin", "admin@teste.com", "hash", PerfilUsuario.ADMIN, true));
         mesa = mesas.salvar(new Mesa(null, "044", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
         outraMesa = mesas.salvar(new Mesa(null, "053", "DEMO", TipoMesa.LIVRE, true, "DEMO", 200, 0, null));
+    }
+
+    @Test
+    void bloqueiaFinaisDeSemanaParaUsuarioEAdministradorSemPersistirReserva() throws Exception {
+        for (var usuario : List.of(maria, admin)) {
+            for (var data : List.of("2026-10-31", "2026-11-01")) {
+                mvc.perform(post("/api/reservas")
+                        .header("Authorization", "Bearer " + jwt.gerarToken(usuario))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"" + data + "\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.detail").value("Reservas são permitidas apenas de segunda a sexta."));
+            }
+        }
+        assertThat(reservas.contar()).isZero();
     }
 
     @Test
@@ -86,6 +103,8 @@ reservas.deletarTodos();
                 .andExpect(jsonPath("$.solicitante.id").value(maria.getId()))
                 .andExpect(jsonPath("$.solicitante.nome").value("Maria"))
                 .andExpect(jsonPath("$.solicitante.email").value("maria@teste.com"))
+                .andExpect(jsonPath("$.criador.id").value(maria.getId()))
+                .andExpect(jsonPath("$.criador.perfil").value("USUARIO"))
                 .andExpect(jsonPath("$.criadaEm").value("2026-10-26T09:00:00"))
                 .andExpect(jsonPath("$.confirmadaEm").value("2026-10-26T09:00:00"));
         // Leitura em outra transação depois da resposta HTTP.
@@ -96,6 +115,166 @@ reservas.deletarTodos();
             assertThat(salva.getMesa().getId()).isEqualTo(mesa.getId());
             assertThat(salva.getStatus()).isEqualTo(StatusReserva.CONFIRMADA);
         });
+    }
+
+    @Test
+    void administradorPodeCriarReservaParaSolicitanteAtivoSelecionado() throws Exception {
+        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"2026-10-26\",\"solicitanteId\":" + joao.getId() + "}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.solicitante.id").value(joao.getId()))
+            .andExpect(jsonPath("$.solicitante.nome").value("João"))
+            .andExpect(jsonPath("$.criador.id").value(admin.getId()))
+            .andExpect(jsonPath("$.criador.perfil").value("ADMIN"));
+
+        assertThat(reservas.buscarTodos()).singleElement()
+            .extracting(reserva -> reserva.getUsuario().getId())
+            .isEqualTo(joao.getId());
+    }
+
+    @Test
+    void beneficiarioVeReservaCriadaPorAdminEAdminPodeListaLa() throws Exception {
+        var criada = service.criar(new CriarReservaRequest(mesa.getId(), HOJE, joao.getId()), identidade(admin));
+
+        mvc.perform(get("/api/reservas/minhas")
+                .header("Authorization", "Bearer " + jwt.gerarToken(joao)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(criada.id()))
+            .andExpect(jsonPath("$[0].usuarioId").value(joao.getId()))
+            .andExpect(jsonPath("$[0].criador.perfil").value("ADMIN"));
+
+        mvc.perform(get("/api/admin/reservas")
+                .header("Authorization", "Bearer " + jwt.gerarToken(admin)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(criada.id()))
+            .andExpect(jsonPath("$[0].solicitante.id").value(joao.getId()));
+
+        mvc.perform(get("/api/admin/reservas")
+                .header("Authorization", "Bearer " + jwt.gerarToken(joao)))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void beneficiarioCancelaReservaCriadaPorAdminPreservandoAutoriaEHistorico() throws Exception {
+        var criada = service.criar(new CriarReservaRequest(mesa.getId(), HOJE, joao.getId()), identidade(admin));
+
+        mvc.perform(patch("/api/reservas/{id}/cancelamento", criada.id())
+                .header("Authorization", "Bearer " + jwt.gerarToken(maria)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.status").value(403));
+
+        assertThat(reservas.buscarPorId(criada.id()).orElseThrow().getStatus())
+            .isEqualTo(StatusReserva.CONFIRMADA);
+
+        mvc.perform(patch("/api/reservas/{id}/cancelamento", criada.id())
+                .header("Authorization", "Bearer " + jwt.gerarToken(joao)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(""));
+
+        var cancelada = reservas.buscarPorId(criada.id()).orElseThrow();
+        assertThat(cancelada.getStatus()).isEqualTo(StatusReserva.CANCELADA);
+        assertThat(cancelada.getCriadoPor().getId()).isEqualTo(admin.getId());
+        assertThat(cancelada.getUsuario().getId()).isEqualTo(joao.getId());
+        assertThat(cancelada.getMesa().getId()).isEqualTo(mesa.getId());
+        assertThat(cancelada.getData()).isEqualTo(criada.data());
+        assertThat(cancelada.getCriadaEm()).isEqualTo(criada.criadaEm());
+        assertThat(cancelada.getConfirmadaEm()).isEqualTo(criada.confirmadaEm());
+        var canceladaEm = cancelada.getCanceladaEm();
+        assertThat(canceladaEm).isNotNull();
+        disponiveis(HOJE).andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.hasItem(mesa.getId().intValue())));
+
+        cancelar(cancelada, joao).andExpect(status().isConflict());
+        cancelar(cancelada, admin).andExpect(status().isConflict());
+        assertThat(reservas.buscarPorId(criada.id()).orElseThrow().getCanceladaEm()).isEqualTo(canceladaEm);
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void administradorContinuaCancelandoDiariaCriadaParaTerceiro() throws Exception {
+        var criada = service.criar(new CriarReservaRequest(mesa.getId(), HOJE, joao.getId()), identidade(admin));
+        cancelar(reservas.buscarPorId(criada.id()).orElseThrow(), admin).andExpect(status().isOk());
+        var cancelada = reservas.buscarPorId(criada.id()).orElseThrow();
+        assertThat(cancelada.getStatus()).isEqualTo(StatusReserva.CANCELADA);
+        assertThat(cancelada.getUsuario().getId()).isEqualTo(joao.getId());
+        assertThat(cancelada.getCriadoPor().getId()).isEqualTo(admin.getId());
+    }
+
+    @Test
+    void cancelamentoPeloBeneficiarioNaoRemoveSuaMesaFixa() throws Exception {
+        var criada = service.criar(new CriarReservaRequest(mesa.getId(), HOJE, joao.getId()), identidade(admin));
+        // A diária é anterior à fixação: cancelar o histórico não pode desfazer o vínculo atual.
+        mesa.setTipo(TipoMesa.FIXA);
+        mesa.setAtiva(false);
+        mesa.setResponsavel(joao);
+        mesa.setOcupante("Responsável preservado");
+        mesas.salvarESincronizar(mesa);
+
+        cancelar(reservas.buscarPorId(criada.id()).orElseThrow(), joao).andExpect(status().isOk());
+        var atual = mesas.buscarPorId(mesa.getId()).orElseThrow();
+        assertThat(atual.getTipo()).isEqualTo(TipoMesa.FIXA);
+        assertThat(atual.isAtiva()).isFalse();
+        assertThat(atual.getResponsavel().getId()).isEqualTo(joao.getId());
+        assertThat(atual.getOcupante()).isEqualTo("Responsável preservado");
+        mvc.perform(patch("/api/admin/mesas/{id}/desfixar", mesa.getId())
+                .header("Authorization", "Bearer " + jwt.gerarToken(joao)))
+            .andExpect(status().isForbidden());
+        assertThat(mesas.buscarPorId(mesa.getId()).orElseThrow().getResponsavel().getId()).isEqualTo(joao.getId());
+    }
+
+    @Test
+    void beneficiarioCancelaDiariasAdministrativasPassadasConfirmadasOuPendentes() throws Exception {
+        for (var estado : List.of(StatusReserva.CONFIRMADA, StatusReserva.PENDENTE)) {
+            var diaria = new Reserva(mesa, joao, HOJE.minusDays(1), estado);
+            diaria.setCriadoPor(admin);
+            var salva = reservas.salvarESincronizar(diaria);
+            cancelar(salva, joao).andExpect(status().isOk());
+            var cancelada = reservas.buscarPorId(salva.getId()).orElseThrow();
+            assertThat(cancelada.getStatus()).isEqualTo(StatusReserva.CANCELADA);
+            assertThat(cancelada.getData()).isEqualTo(HOJE.minusDays(1));
+            assertThat(cancelada.getCriadoPor().getId()).isEqualTo(admin.getId());
+        }
+    }
+
+    @Test
+    void usuarioComumNaoPodeEscolherSolicitanteAoCriarReserva() throws Exception {
+        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(maria))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"2026-10-26\",\"solicitanteId\":" + joao.getId() + "}"))
+            .andExpect(status().isForbidden());
+
+        assertThat(reservas.contar()).isZero();
+    }
+
+    @Test
+    void administradorBuscaUsuariosAtivosPorNomeOuEmail() throws Exception {
+        var inativo = usuarios.salvar(new Usuario("Mariana Inativa", "mariana@teste.com", "hash", PerfilUsuario.USUARIO, false));
+        var token = "Bearer " + jwt.gerarToken(admin);
+
+        mvc.perform(get("/api/admin/usuarios/busca").param("termo", "mArI")
+                .header("Authorization", token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.contains(maria.getId().intValue())))
+            .andExpect(jsonPath("$[0].email").value("maria@teste.com"));
+
+        mvc.perform(get("/api/admin/usuarios/busca").param("termo", "JOAO@")
+                .header("Authorization", token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.contains(joao.getId().intValue())));
+
+        mvc.perform(get("/api/admin/usuarios/busca").param("termo", "mariana")
+                .header("Authorization", token))
+            .andExpect(status().isOk())
+            .andExpect(content().json("[]"));
+
+        assertThat(inativo.isAtivo()).isFalse();
+    }
+
+    @Test
+    void buscaDeUsuariosExigePerfilAdministrador() throws Exception {
+        mvc.perform(get("/api/admin/usuarios/busca").param("termo", "maria")
+                .header("Authorization", "Bearer " + jwt.gerarToken(maria)))
+            .andExpect(status().isForbidden());
     }
 
     @Test
@@ -135,9 +314,217 @@ reservas.deletarTodos();
                 .andExpect(status().isNotFound());
         var fixa = mesas.salvar(new Mesa(null, "018", "DEMO", TipoMesa.FIXA, true, "DEMO", 0, 100, null));
         var inativa = mesas.salvar(new Mesa(null, "005", "DEMO", TipoMesa.LIVRE, false, "DEMO", 0, 200, null));
-        criar(maria, fixa, HOJE).andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("fixa")));
-        criar(maria, inativa, HOJE).andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("inativa")));
+        criar(maria, fixa, HOJE).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("Mesa 018 é fixa e não pode ser reservada."))
+            .andExpect(jsonPath("$.code").doesNotExist());
+        criar(maria, inativa, HOJE).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("Mesa 005 está inativa."))
+            .andExpect(jsonPath("$.code").doesNotExist());
         assertThat(reservas.contar()).isZero();
+    }
+
+    @Test
+    void informaMesaVinculadaMesmoInativaOuComTipoLegadoInconsistente() throws Exception {
+        outraMesa.setResponsavel(maria);
+        for (var tipo : List.of(TipoMesa.FIXA, TipoMesa.LIVRE)) {
+            for (boolean ativa : List.of(true, false)) {
+                outraMesa.setTipo(tipo);
+                outraMesa.setAtiva(ativa);
+                mesas.salvarESincronizar(outraMesa);
+
+                criar(maria, mesa, HOJE)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"))
+                    .andExpect(jsonPath("$.mesa.id").value(outraMesa.getId()))
+                    .andExpect(jsonPath("$.mesa.codigo").value(outraMesa.getCodigo()))
+                    .andExpect(jsonPath("$.detail").value(
+                        "Você já possui a mesa fixa " + outraMesa.getCodigo()
+                            + " vinculada ao seu nome. Para reservar outra mesa, solicite à administração a remoção desse vínculo."));
+
+                assertThat(reservas.contar()).isZero();
+            }
+        }
+    }
+
+    @Test
+    void administradorNaoPodeReservarParaSolicitanteComMesaFixa() throws Exception {
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setResponsavel(joao);
+        for (boolean ativa : List.of(true, false)) {
+            outraMesa.setAtiva(ativa);
+            mesas.salvarESincronizar(outraMesa);
+            mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"" + HOJE
+                    + "\",\"solicitanteId\":" + joao.getId() + "}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"))
+            .andExpect(jsonPath("$.mesa.id").value(outraMesa.getId()))
+            .andExpect(jsonPath("$.mesa.codigo").value(outraMesa.getCodigo()))
+            .andExpect(jsonPath("$.detail").value(
+                joao.getNome() + " já possui a mesa fixa " + outraMesa.getCodigo()
+                    + " vinculada. Remova o vínculo antes de realizar uma reserva para essa pessoa."));
+
+            assertThat(reservas.contar()).isZero();
+        }
+    }
+
+    @Test
+    void verificaMesaFixaDoSolicitanteEscolhidoEmVezDoAdministrador() throws Exception {
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setResponsavel(admin);
+        mesas.salvarESincronizar(outraMesa);
+
+        criar(admin, mesa, HOJE).andExpect(status().isCreated());
+
+        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"" + HOJE.plusDays(1)
+                    + "\",\"solicitanteId\":" + joao.getId() + "}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.solicitante.id").value(joao.getId()));
+
+        assertThat(reservas.contar()).isEqualTo(2);
+    }
+
+    @Test
+    void administradorReservaVariasMesasParaSiMesmoComVinculoFixo() throws Exception {
+        var fixa = mesas.salvar(new Mesa(null, "927", "DEMO", TipoMesa.FIXA,
+            true, "DEMO", 400, 0, null));
+        fixa.setResponsavel(admin);
+        mesas.salvarESincronizar(fixa);
+
+        criar(admin, mesa, HOJE).andExpect(status().isCreated());
+        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mesaId\":" + outraMesa.getId() + ",\"data\":\"" + HOJE
+                    + "\",\"solicitanteId\":" + admin.getId() + "}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.solicitante.id").value(admin.getId()));
+
+        criar(admin, mesa, HOJE).andExpect(status().isConflict());
+        criar(admin, fixa, HOJE).andExpect(status().isConflict());
+        assertThat(reservas.contar()).isEqualTo(2);
+        assertThat(mesas.buscarPorId(fixa.getId()).orElseThrow().getResponsavel().getId())
+            .isEqualTo(admin.getId());
+    }
+
+    @Test
+    void excecaoAdministrativaNaoSeAplicaAoReservarParaOutroAdministrador() throws Exception {
+        var outroAdmin = usuarios.salvar(new Usuario("Outro Admin", "outro.admin@teste.com",
+            "hash", PerfilUsuario.ADMIN, true));
+        outraMesa.setResponsavel(outroAdmin);
+        outraMesa.setTipo(TipoMesa.FIXA);
+        mesas.salvarESincronizar(outraMesa);
+        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"" + HOJE
+                    + "\",\"solicitanteId\":" + outroAdmin.getId() + "}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"));
+        assertThat(reservas.contar()).isZero();
+    }
+
+    @Test
+    void usuarioVoltaAReservarDepoisDeDesfixarSuaMesa() throws Exception {
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setResponsavel(maria);
+        mesas.salvarESincronizar(outraMesa);
+        criar(maria, mesa, HOJE).andExpect(status().isConflict());
+
+        mvc.perform(patch("/api/admin/mesas/{id}/desfixar", outraMesa.getId())
+                .header("Authorization", "Bearer " + jwt.gerarToken(admin)))
+            .andExpect(status().isOk());
+
+        criar(maria, mesa, HOJE).andExpect(status().isCreated());
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void nomeNoCampoOcupanteNaoSubstituiVinculoDeResponsavel() throws Exception {
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setOcupante(maria.getNome());
+        mesas.salvarESincronizar(outraMesa);
+
+        criar(maria, mesa, HOJE).andExpect(status().isCreated());
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void mesaFixaDeOutroUsuarioNaoImpedeReserva() throws Exception {
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setResponsavel(joao);
+        mesas.salvarESincronizar(outraMesa);
+
+        criar(maria, mesa, HOJE).andExpect(status().isCreated());
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void homonimosSaoIdentificadosPeloCadastroENaoPeloNome() throws Exception {
+        var homonima = usuarios.salvar(new Usuario(maria.getNome(), "outra.maria@teste.com", "hash", PerfilUsuario.USUARIO, true));
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setResponsavel(homonima);
+        outraMesa.setOcupante(maria.getNome());
+        mesas.salvarESincronizar(outraMesa);
+
+        criar(maria, mesa, HOJE).andExpect(status().isCreated());
+        criar(homonima, mesa, HOJE.plusDays(1))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"))
+            .andExpect(jsonPath("$.mesa.codigo").value(outraMesa.getCodigo()));
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void regularizarFixaSemResponsavelBloqueiaReservaParaOUsuario() throws Exception {
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setOcupante(maria.getNome());
+        mesas.salvarESincronizar(outraMesa);
+
+        mvc.perform(patch("/api/admin/mesas/{id}/responsavel", outraMesa.getId())
+                .header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"usuarioId\":" + maria.getId() + "}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.responsavel.id").value(maria.getId()));
+
+        criar(maria, mesa, HOJE).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.mesa.codigo").value(outraMesa.getCodigo()));
+        assertThat(reservas.contar()).isZero();
+    }
+
+    @Test
+    void regularizacaoRecusadaPreservaReservasExistentesESemVinculoAutomatico() throws Exception {
+        var existente = service.criar(new CriarReservaRequest(mesa.getId(), HOJE, null), identidade(maria));
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setOcupante(maria.getNome());
+        mesas.salvarESincronizar(outraMesa);
+
+        mvc.perform(patch("/api/admin/mesas/{id}/responsavel", outraMesa.getId())
+                .header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"usuarioId\":" + maria.getId() + "}"))
+            .andExpect(status().isConflict());
+        assertThat(mesas.buscarPorId(outraMesa.getId()).orElseThrow().getResponsavel()).isNull();
+        assertThat(reservas.buscarPorId(existente.id()).orElseThrow().getStatus()).isEqualTo(StatusReserva.CONFIRMADA);
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void bloqueioPorMesaFixaPreservaReservasExistentes() throws Exception {
+        criar(maria, mesa, HOJE).andExpect(status().isCreated());
+        outraMesa.setTipo(TipoMesa.FIXA);
+        outraMesa.setResponsavel(maria);
+        mesas.salvarESincronizar(outraMesa);
+
+        criar(maria, mesa, HOJE.plusDays(1)).andExpect(status().isConflict());
+
+        assertThat(reservas.buscarTodos()).singleElement().satisfies(reserva -> {
+            assertThat(reserva.getData()).isEqualTo(HOJE);
+            assertThat(reserva.getStatus()).isEqualTo(StatusReserva.CONFIRMADA);
+        });
     }
 
     @Test
@@ -153,7 +540,11 @@ reservas.deletarTodos();
         for (var status : List.of(StatusReserva.PENDENTE, StatusReserva.CONFIRMADA)) {
             reservas.deletarTodos();
             reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, status));
-            criar(joao, mesa, HOJE).andExpect(status().isConflict());
+            criar(joao, mesa, HOJE).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("A mesa " + mesa.getCodigo()
+                    + " já possui uma reserva não cancelada em " + HOJE + "."))
+                .andExpect(jsonPath("$.code").doesNotExist())
+                .andExpect(jsonPath("$.mesa").doesNotExist());
             criar(maria, outraMesa, HOJE).andExpect(status().isConflict());
         }
         reservas.deletarTodos();
@@ -161,6 +552,36 @@ reservas.deletarTodos();
         reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, StatusReserva.CANCELADA));
         disponiveis(HOJE).andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.hasItem(mesa.getId().intValue())));
         criar(maria, mesa, HOJE).andExpect(status().isCreated());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false, false, PENDENTE", "false, true, PENDENTE",
+        "true, false, PENDENTE", "true, true, PENDENTE",
+        "false, false, CONFIRMADA", "false, true, CONFIRMADA",
+        "true, false, CONFIRMADA", "true, true, CONFIRMADA"
+    })
+    void duplicidadeIdentificaMesaDoBeneficiarioMesmoEmOutraMesa(boolean porAdmin,
+            boolean mesmaMesa, StatusReserva estado) throws Exception {
+        reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, estado));
+        if (porAdmin) {
+            reservas.salvarESincronizar(new Reserva(outraMesa, admin, HOJE, StatusReserva.CONFIRMADA));
+        }
+        Mesa solicitada = mesmaMesa ? mesa : outraMesa;
+        String conteudo = porAdmin
+            ? "{\"mesaId\":" + solicitada.getId() + ",\"data\":\"" + HOJE
+                + "\",\"solicitanteId\":" + maria.getId() + "}"
+            : corpo(solicitada, HOJE);
+        mvc.perform(post("/api/reservas")
+                .header("Authorization", "Bearer " + jwt.gerarToken(porAdmin ? admin : maria))
+                .contentType(MediaType.APPLICATION_JSON).content(conteudo))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_RESERVA_NA_DATA"))
+            .andExpect(jsonPath("$.mesa.id").value(mesa.getId()))
+            .andExpect(jsonPath("$.mesa.codigo").value(mesa.getCodigo()))
+            .andExpect(jsonPath("$.detail").value("Você já tem uma reserva para a mesa " + mesa.getCodigo() + "."))
+            .andExpect(jsonPath("$.solicitante").doesNotExist());
+        assertThat(reservas.contar()).isEqualTo(porAdmin ? 2 : 1);
     }
 
     @Test
@@ -176,7 +597,7 @@ reservas.deletarTodos();
         var cancelada = reservas.buscarPorId(reserva.getId()).orElseThrow();
         var canceladaEm = cancelada.getCanceladaEm();
         assertThat(cancelada.getStatus()).isEqualTo(StatusReserva.CANCELADA);
-        assertThat(canceladaEm).isNotNull();
+        assertThat(canceladaEm).isEqualTo(LocalDateTime.of(HOJE, LocalTime.of(9, 0)));
 
         mvc.perform(patch("/api/reservas/{id}/cancelamento", reserva.getId())
                 .header("Authorization", token))
@@ -205,6 +626,193 @@ reservas.deletarTodos();
     }
 
     @Test
+    void cancelamentoPreservaTipoAtivacaoResponsavelEOcupanteDaMesa() throws Exception {
+        for (var tipo : List.of(TipoMesa.LIVRE, TipoMesa.FIXA)) {
+            for (boolean ativa : List.of(true, false)) {
+                // A reserva é anterior à configuração atual; inclui estados legados.
+                mesa.setTipo(tipo);
+                mesa.setAtiva(ativa);
+                mesa.setResponsavel(tipo == TipoMesa.FIXA ? joao : null);
+                mesa.setOcupante("Texto administrativo preservado");
+                mesas.salvarESincronizar(mesa);
+                var existente = new Reserva(mesa, maria, HOJE.minusDays(1), StatusReserva.CONFIRMADA);
+                existente.setConfirmadaEm(LocalDateTime.of(HOJE.minusDays(1), LocalTime.of(9, 0)));
+                var salva = reservas.salvarESincronizar(existente);
+                var criadaEm = salva.getCriadaEm();
+                var confirmadaEm = salva.getConfirmadaEm();
+
+                cancelar(salva, maria).andExpect(status().isOk()).andExpect(content().string(""));
+
+                var atual = mesas.buscarPorId(mesa.getId()).orElseThrow();
+                assertThat(atual.getTipo()).isEqualTo(tipo);
+                assertThat(atual.isAtiva()).isEqualTo(ativa);
+                assertThat(atual.getOcupante()).isEqualTo("Texto administrativo preservado");
+                if (tipo == TipoMesa.FIXA) assertThat(atual.getResponsavel().getId()).isEqualTo(joao.getId());
+                else assertThat(atual.getResponsavel()).isNull();
+
+                var cancelada = reservas.buscarPorId(salva.getId()).orElseThrow();
+                assertThat(cancelada.getStatus()).isEqualTo(StatusReserva.CANCELADA);
+                assertThat(cancelada.getCanceladaEm()).isEqualTo(LocalDateTime.of(HOJE, LocalTime.of(9, 0)));
+                assertThat(cancelada.getData()).isEqualTo(HOJE.minusDays(1));
+                assertThat(cancelada.getUsuario().getId()).isEqualTo(maria.getId());
+                assertThat(cancelada.getMesa().getId()).isEqualTo(mesa.getId());
+                assertThat(cancelada.getCriadaEm()).isEqualTo(criadaEm);
+                assertThat(cancelada.getConfirmadaEm()).isEqualTo(confirmadaEm);
+            }
+        }
+    }
+
+    @Test
+    void falhaNaTransacaoDesfazCancelamentoELiberaLocks() throws Exception {
+        var diaria = new Reserva(mesa, maria, HOJE, StatusReserva.CONFIRMADA);
+        diaria.setCriadoPor(admin);
+        var existente = reservas.salvarESincronizar(diaria);
+
+        assertThatThrownBy(() -> transacao().executeWithoutResult(tx -> {
+            service.cancelar(existente.getId(), identidade(maria));
+            throw new IllegalStateException("Falha depois do cancelamento");
+        })).isInstanceOf(IllegalStateException.class);
+
+        var preservada = reservas.buscarPorId(existente.getId()).orElseThrow();
+        assertThat(preservada.getStatus()).isEqualTo(StatusReserva.CONFIRMADA);
+        assertThat(preservada.getCanceladaEm()).isNull();
+        assertThat(preservada.getCriadoPor().getId()).isEqualTo(admin.getId());
+        cancelar(existente, maria).andExpect(status().isOk());
+    }
+
+    @Test
+    void beneficiarioEAdministradorCancelamDiariaAdministrativaUmaUnicaVez() throws Exception {
+        var criada = service.criar(new CriarReservaRequest(mesa.getId(), HOJE, joao.getId()), identidade(admin));
+        var existente = reservas.buscarPorId(criada.id()).orElseThrow();
+        assertThat(disputar(
+            () -> cancelar(existente, joao).andReturn().getResponse().getStatus(),
+            () -> cancelar(existente, admin).andReturn().getResponse().getStatus()
+        )).containsExactlyInAnyOrder(200, 409);
+        var cancelada = reservas.buscarPorId(criada.id()).orElseThrow();
+        assertThat(cancelada.getStatus()).isEqualTo(StatusReserva.CANCELADA);
+        assertThat(cancelada.getCanceladaEm()).isEqualTo(LocalDateTime.of(HOJE, LocalTime.of(9, 0)));
+        assertThat(cancelada.getCriadoPor().getId()).isEqualTo(admin.getId());
+        assertThat(cancelada.getUsuario().getId()).isEqualTo(joao.getId());
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void doisCancelamentosConcorrentesProduzemUmSucessoEUmConflito() throws Exception {
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, StatusReserva.CONFIRMADA));
+
+        assertThat(disputar(
+            () -> cancelar(existente, maria).andReturn().getResponse().getStatus(),
+            () -> cancelar(existente, maria).andReturn().getResponse().getStatus()
+        )).containsExactlyInAnyOrder(200, 409);
+
+        var cancelada = reservas.buscarPorId(existente.getId()).orElseThrow();
+        assertThat(cancelada.getStatus()).isEqualTo(StatusReserva.CANCELADA);
+        assertThat(cancelada.getCanceladaEm()).isEqualTo(LocalDateTime.of(HOJE, LocalTime.of(9, 0)));
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void administradorAguardaCancelamentoDoDonoSemCancelarNovamente() throws Exception {
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, StatusReserva.CONFIRMADA));
+
+        assertThat(concorrerComCancelamentoAntesDoCommit(existente,
+            () -> cancelar(existente, admin).andReturn().getResponse().getStatus())).isEqualTo(409);
+        assertThat(reservas.buscarPorId(existente.getId()).orElseThrow().getStatus())
+            .isEqualTo(StatusReserva.CANCELADA);
+    }
+
+    @Test
+    void doisAdministradoresCancelamUmaUnicaVezMesmoComBeneficiarioInativo() throws Exception {
+        var outroAdmin = usuarios.salvar(new Usuario("Admin 2", "admin2@teste.com", "hash", PerfilUsuario.ADMIN, true));
+        maria.setAtivo(false);
+        usuarios.salvarESincronizar(maria);
+        mesa.setTipo(TipoMesa.FIXA);
+        mesa.setAtiva(false);
+        mesa.setResponsavel(joao);
+        mesa.setOcupante("Texto preservado");
+        mesas.salvarESincronizar(mesa);
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE.minusDays(1), StatusReserva.CONFIRMADA));
+
+        assertThat(concorrerComCancelamentoAntesDoCommit(existente, admin,
+            () -> cancelar(existente, outroAdmin).andReturn().getResponse().getStatus())).isEqualTo(409);
+        var atual = mesas.buscarPorId(mesa.getId()).orElseThrow();
+        assertThat(atual.getTipo()).isEqualTo(TipoMesa.FIXA);
+        assertThat(atual.isAtiva()).isFalse();
+        assertThat(atual.getResponsavel().getId()).isEqualTo(joao.getId());
+        assertThat(atual.getOcupante()).isEqualTo("Texto preservado");
+    }
+
+    @Test
+    void novaReservaDaMesaEsperaCommitDoCancelamento() throws Exception {
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, StatusReserva.CONFIRMADA));
+
+        assertThat(concorrerComCancelamentoAntesDoCommit(existente,
+            () -> criar(joao, mesa, HOJE).andReturn().getResponse().getStatus())).isEqualTo(201);
+
+        assertThat(reservas.buscarPorId(existente.getId()).orElseThrow().getStatus()).isEqualTo(StatusReserva.CANCELADA);
+        assertThat(reservas.buscarTodos()).filteredOn(r -> r.getStatus() == StatusReserva.CONFIRMADA)
+            .singleElement().satisfies(r -> assertThat(r.getUsuario().getId()).isEqualTo(joao.getId()));
+    }
+
+    @Test
+    void inativacaoEsperaCancelamentoSemReativacaoDaMesa() throws Exception {
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, StatusReserva.CONFIRMADA));
+
+        assertThat(concorrerComCancelamentoAntesDoCommit(existente,
+            () -> inativarMesa().andReturn().getResponse().getStatus())).isEqualTo(200);
+
+        assertThat(reservas.buscarPorId(existente.getId()).orElseThrow().getStatus()).isEqualTo(StatusReserva.CANCELADA);
+        assertThat(mesas.buscarPorId(mesa.getId()).orElseThrow().isAtiva()).isFalse();
+    }
+
+    @Test
+    void cancelamentoDeReservaAntigaNaoDesfazFixacaoConcorrente() throws Exception {
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE.minusDays(1), StatusReserva.CONFIRMADA));
+
+        assertThat(disputar(
+            () -> cancelar(existente, maria).andReturn().getResponse().getStatus(),
+            () -> mvc.perform(patch("/api/admin/mesas/{id}/fixar", mesa.getId())
+                .header("Authorization", "Bearer " + jwt.gerarToken(admin))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"usuarioId\":" + joao.getId() + "}"))
+                .andReturn().getResponse().getStatus()
+        )).containsOnly(200);
+
+        var atual = mesas.buscarPorId(mesa.getId()).orElseThrow();
+        assertThat(atual.getTipo()).isEqualTo(TipoMesa.FIXA);
+        assertThat(atual.getResponsavel().getId()).isEqualTo(joao.getId());
+        assertThat(atual.isAtiva()).isTrue();
+        assertThat(reservas.buscarPorId(existente.getId()).orElseThrow().getStatus()).isEqualTo(StatusReserva.CANCELADA);
+    }
+
+    @Test
+    void cancelamentoDeReservaAntigaNaoDesfazInativacaoConcorrente() throws Exception {
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE.minusDays(1), StatusReserva.CONFIRMADA));
+
+        assertThat(disputar(
+            () -> cancelar(existente, maria).andReturn().getResponse().getStatus(),
+            () -> inativarMesa().andReturn().getResponse().getStatus()
+        )).containsOnly(200);
+
+        assertThat(mesas.buscarPorId(mesa.getId()).orElseThrow().isAtiva()).isFalse();
+        assertThat(mesas.buscarPorId(mesa.getId()).orElseThrow().getTipo()).isEqualTo(TipoMesa.LIVRE);
+    }
+
+    @Test
+    void cancelamentoENovaReservaDoUsuarioNaoDuplicamReservasAtivas() throws Exception {
+        var existente = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, StatusReserva.CONFIRMADA));
+        var resultados = disputar(
+            () -> cancelar(existente, maria).andReturn().getResponse().getStatus(),
+            () -> criar(maria, outraMesa, HOJE).andReturn().getResponse().getStatus());
+
+        assertThat(resultados.getFirst()).isEqualTo(200);
+        assertThat(resultados.getLast()).isIn(201, 409);
+        if (resultados.getLast() == 409) criar(maria, outraMesa, HOJE).andExpect(status().isCreated());
+        assertThat(reservas.buscarPorId(existente.getId()).orElseThrow().getStatus()).isEqualTo(StatusReserva.CANCELADA);
+        assertThat(reservas.buscarTodos()).filteredOn(r -> r.getStatus() != StatusReserva.CANCELADA)
+            .singleElement().satisfies(r -> assertThat(r.getMesa().getId()).isEqualTo(outraMesa.getId()));
+    }
+
+    @Test
     void exigeAutenticacaoAoCancelarReserva() throws Exception {
         var reserva = reservas.salvarESincronizar(new Reserva(mesa, maria, HOJE, StatusReserva.CONFIRMADA));
 
@@ -221,7 +829,8 @@ reservas.deletarTodos();
 
         mvc.perform(patch("/api/reservas/{id}/cancelamento", reserva.getId())
                 .header("Authorization", "Bearer " + jwt.gerarToken(joao)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
 
         var persistida = reservas.buscarPorId(reserva.getId()).orElseThrow();
         assertThat(persistida.getStatus()).isEqualTo(StatusReserva.CONFIRMADA);
@@ -345,7 +954,7 @@ reservas.deletarTodos();
     @Test
     void falhaDesfazReservaELiberaLocksParaNovaTentativa() throws Exception {
         assertThatThrownBy(() -> transacao().executeWithoutResult(tx -> {
-            service.criar(new CriarReservaRequest(mesa.getId(), HOJE), identidade(maria));
+            service.criar(new CriarReservaRequest(mesa.getId(), HOJE, null), identidade(maria));
             throw new IllegalStateException("Falha posterior à escrita");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(reservas.contar()).isZero();
@@ -356,6 +965,41 @@ reservas.deletarTodos();
     ResultActions criar(Usuario usuario, Mesa mesa, LocalDate data) throws Exception {
         return mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(usuario))
                 .contentType(MediaType.APPLICATION_JSON).content(corpo(mesa, data)));
+    }
+
+    ResultActions cancelar(Reserva reserva, Usuario usuario) throws Exception {
+        return mvc.perform(patch("/api/reservas/{id}/cancelamento", reserva.getId())
+            .header("Authorization", "Bearer " + jwt.gerarToken(usuario)));
+    }
+
+    ResultActions inativarMesa() throws Exception {
+        return mvc.perform(patch("/api/admin/mesas/{id}/ativacao", mesa.getId())
+            .header("Authorization", "Bearer " + jwt.gerarToken(admin))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"ativa\":false}"));
+    }
+
+    int concorrerComCancelamentoAntesDoCommit(Reserva reserva, Callable<Integer> concorrente) throws Exception {
+        return concorrerComCancelamentoAntesDoCommit(reserva, maria, concorrente);
+    }
+
+    int concorrerComCancelamentoAntesDoCommit(Reserva reserva, Usuario cancelador, Callable<Integer> concorrente) throws Exception {
+        var cancelada = new CountDownLatch(1);
+        var liberar = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var titular = executor.submit(() -> transacao().executeWithoutResult(tx -> {
+                service.cancelar(reserva.getId(), identidade(cancelador));
+                cancelada.countDown();
+                aguardar(liberar);
+            }));
+            try {
+                assertThat(cancelada.await(5, TimeUnit.SECONDS)).isTrue();
+                var resultado = executor.submit(concorrente);
+                assertThatThrownBy(() -> resultado.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                liberar.countDown();
+                titular.get(10, TimeUnit.SECONDS);
+                return resultado.get(10, TimeUnit.SECONDS);
+            } finally { liberar.countDown(); }
+        }
     }
 
     ResultActions disponiveis(LocalDate data) throws Exception {

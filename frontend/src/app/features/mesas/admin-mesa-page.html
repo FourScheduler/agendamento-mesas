@@ -1,8 +1,31 @@
 <div class="admin-mesa-page">
   <header class="admin-mesa-page__cabecalho">
     <div class="admin-mesa-page__titulo-grupo">
-      <h1 class="admin-mesa-page__titulo">Administração de Mesas</h1>
-      <p class="admin-mesa-page__subtitulo">Gerencie mesas, responsáveis e ativação</p>
+      <svg class="admin-mesa-page__titulo-icone" viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 10V4h16v6M3 10h18v7H3zM5 17v4M19 17v4M7 10V7h10v3" />
+      </svg>
+      <div>
+        <h1 class="admin-mesa-page__titulo">Gerenciamento de mesas</h1>
+        <p class="admin-mesa-page__subtitulo">Visualize e gerencie as mesas da unidade.</p>
+      </div>
+    </div>
+    <div class="admin-mesa-page__navegacao">
+      <button class="botao" type="button" (click)="irParaMapa()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m8 3-5.3 2.65A1.3 1.3 0 0 0 2 6.81v13.57a.62.62 0 0 0 .9.56L8 18l8 3 5.3-2.65a1.3 1.3 0 0 0 .7-1.16V3.62a.62.62 0 0 0-.9-.56L16 6l-8-3Z" />
+          <path d="M8 3v15M16 6v15" />
+        </svg>
+        Ver mapa
+      </button>
+      <button class="botao" type="button" (click)="voltarParaAgendamento()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="7" height="7" x="3" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="14" rx="1" />
+          <rect width="7" height="7" x="3" y="14" rx="1" />
+        </svg>
+        Listar mesas
+      </button>
     </div>
   </header>
 
@@ -16,42 +39,108 @@
     />
   } @else {
     <div class="admin-mesa-page__conteudo">
+      <div class="admin-mesa-page__filtros">
       <div class="admin-mesa-page__busca">
-        <label for="busca" class="visually-hidden">Buscar mesa por código</label>
+        <label for="busca" class="visually-hidden">Buscar por número, localização ou responsável fixo</label>
+        <svg class="admin-mesa-page__busca-icone" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="M21 21l-4.35-4.35" />
+        </svg>
         <input
           id="busca"
           type="text"
           class="campo"
-          placeholder="Buscar por código da mesa..."
+          placeholder="Buscar por número, localização ou responsável fixo..."
           [(ngModel)]="busca"
-          (input)="busca.set($event.target.value)"
+          (input)="onBuscaChange($event)"
           aria-describedby="busca-desc"
         />
-        <span id="busca-desc" class="visually-hidden">Digite o código da mesa para filtrar a lista</span>
+        <span id="busca-desc" class="visually-hidden">Busque pelo número da mesa, localização ou nome e e-mail do responsável fixo.</span>
+      </div>
+      <div class="admin-mesa-page__filtros-tipo" role="group" aria-label="Filtrar por tipo ou status">
+        <button
+          type="button"
+          class="admin-mesa-page__filtro-botao"
+          [class.admin-mesa-page__filtro-botao--ativo]="filtroTipo() === 'fixa'"
+          (click)="filtroTipo.set(filtroTipo() === 'fixa' ? null : 'fixa')"
+          [attr.aria-pressed]="filtroTipo() === 'fixa'"
+          title="Filtrar mesas fixas"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+          </svg>
+          <span>Fixas</span>
+        </button>
+        <button
+          type="button"
+          class="admin-mesa-page__filtro-botao"
+          [class.admin-mesa-page__filtro-botao--ativo]="filtroTipo() === 'livre'"
+          (click)="filtroTipo.set(filtroTipo() === 'livre' ? null : 'livre')"
+          [attr.aria-pressed]="filtroTipo() === 'livre'"
+          title="Filtrar mesas livres disponíveis"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+          </svg>
+          <span>Livres</span>
+        </button>
+        <button
+          type="button"
+          class="admin-mesa-page__filtro-botao"
+          [class.admin-mesa-page__filtro-botao--ativo]="filtroTipo() === 'inativa'"
+          (click)="filtroTipo.set(filtroTipo() === 'inativa' ? null : 'inativa')"
+          [attr.aria-pressed]="filtroTipo() === 'inativa'"
+          title="Filtrar mesas inativas"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M15 9l-6 6M9 9l6 6" />
+          </svg>
+          <span>Inativas</span>
+        </button>
+        <button
+          type="button"
+          class="admin-mesa-page__filtro-botao"
+          [class.admin-mesa-page__filtro-botao--ativo]="filtroTipo() === 'reservada'"
+          (click)="filtroTipo.set(filtroTipo() === 'reservada' ? null : 'reservada')"
+          [attr.aria-pressed]="filtroTipo() === 'reservada'"
+          title="Filtrar mesas reservadas"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M9 9h6v6H9z" fill="currentColor" />
+          </svg>
+          <span>Reservadas</span>
+        </button>
+      </div>
+      <span class="admin-mesa-page__contagem" role="status">
+        <strong>{{ mesasFiltradas().length }}</strong>
+        {{ mesasFiltradas().length === 1 ? 'mesa encontrada' : 'mesas encontradas' }}
+      </span>
       </div>
 
       @if (mesasFiltradas().length === 0) {
         <app-vazio
           titulo="Nenhuma mesa encontrada"
-          [mensagem]="busca() ? 'Nenhuma mesa corresponde à busca.' : 'Nenhuma mesa cadastrada.'"
+          [mensagem]="busca() || filtroTipo() ? 'Nenhuma mesa corresponde aos filtros selecionados.' : 'Nenhuma mesa cadastrada.'"
         />
       } @else {
         <div class="admin-mesa-page__tabela-container">
-          <table class="admin-mesa-page__tabela" role="grid" aria-label="Lista de mesas para administração">
+          <table class="admin-mesa-page__tabela" aria-label="Lista de mesas para administração">
             <thead>
               <tr>
-                <th scope="col">Código</th>
+                <th scope="col">Número da mesa</th>
                 <th scope="col">Localização</th>
                 <th scope="col">Tipo</th>
-                <th scope="col">Ativação</th>
+                <th scope="col">Status</th>
                 <th scope="col">Responsável Fixo</th>
                 <th scope="col">Ações</th>
               </tr>
             </thead>
             <tbody>
-              @for (mesa of mesasFiltradas(); track trackByMesa($index, mesa)) {
-                <tr>
-                  <td class="admin-mesa-page__codigo">{{ mesa.codigo }}</td>
+              @for (mesa of mesasPaginadas(); track mesa.id) {
+                <tr [class.admin-mesa-page__linha--inativa]="!mesa.ativa">
+                  <td class="admin-mesa-page__codigo"><span class="admin-mesa-page__numero">{{ mesa.codigo }}</span></td>
                   <td>{{ mesa.regiao }}</td>
                   <td>
                     <span class="badge" [class.badge--livre]="mesa.tipo === 'LIVRE'" [class.badge--fixa]="mesa.tipo === 'FIXA'">
@@ -65,7 +154,8 @@
                   </td>
                   <td class="admin-mesa-page__responsavel">
                     @if (mesa.responsavel) {
-                      <span>{{ mesa.responsavel.nome }} ({{ mesa.responsavel.email }})</span>
+                      <strong>{{ mesa.responsavel.nome }}</strong>
+                      <span class="admin-mesa-page__email">{{ mesa.responsavel.email }}</span>
                     } @else {
                       <span class="admin-mesa-page__sem-responsavel">Não atribuída</span>
                     }
@@ -94,17 +184,6 @@
                           Desfixar
                         </button>
                       }
-                      @if (podeAlterarResponsavel(mesa)) {
-                        <button
-                          type="button"
-                          class="botao botao--secundario botao--pequeno"
-                          (click)="abrirModalAlterarResponsavel(mesa)"
-                          [disabled]="confirmando()"
-                          aria-label="Alterar responsável da mesa {{ mesa.codigo }}"
-                        >
-                          Alterar responsável
-                        </button>
-                      }
                       @if (mesa.ativa) {
                         <button
                           type="button"
@@ -113,6 +192,10 @@
                           [disabled]="confirmando()"
                           aria-label="Inativar mesa {{ mesa.codigo }}"
                         >
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="m6 18 12-12" />
+                          </svg>
                           Inativar
                         </button>
                       } @else {
@@ -123,9 +206,24 @@
                           [disabled]="confirmando()"
                           aria-label="Ativar mesa {{ mesa.codigo }}"
                         >
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path d="m5 12 4 4L19 6" />
+                          </svg>
                           Ativar
                         </button>
                       }
+                      <button
+                        type="button"
+                        class="botao botao--secundario botao--pequeno"
+                        (click)="abrirModalAlterarResponsavel(mesa)"
+                        [disabled]="confirmando() || !podeAlterarResponsavel(mesa)"
+                        [attr.aria-label]="(mesa.tipo === 'FIXA' && !mesa.responsavel ? 'Atribuir' : 'Alterar') + ' responsável da mesa ' + mesa.codigo"
+                        [title]="!mesa.ativa ? 'Ative a mesa antes de atribuir ou alterar o responsável' : podeAlterarResponsavel(mesa) ? (mesa.responsavel ? 'Alterar responsável' : 'Atribuir responsável') : 'Fixe a mesa para habilitar a alteração do responsável'"
+                      >
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="m16 3 5 5-12 12H4v-5ZM14 5l5 5M3 22h18" />
+                        </svg>
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -134,98 +232,139 @@
           </table>
         </div>
       }
+      <app-paginacao [total]="mesasFiltradas().length" [pagina]="paginaAtual()" [tamanho]="tamanhoPagina()"
+        [carregando]="carregando()" (paginaAlterada)="pagina.set($event)"
+        (tamanhoAlterado)="tamanhoPagina.set($event); pagina.set(0)" />
     </div>
   }
 
   @if (mesaSelecionadaParaAcao() && acaoEmAndamento()) {
-    <div class="modal-overlay" (click)="!confirmando() && fecharModal()" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
-      <div class="modal" (click)="$event.stopPropagation()">
+    <div class="modal-overlay" (click)="!confirmando() && fecharModal()" (keydown.escape)="fecharModal()" role="presentation">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo" (click)="$event.stopPropagation()"
+        [class.modal--ativar]="acaoEmAndamento() === 'ativar'"
+      [class.modal--perigo]="acaoEmAndamento() === 'inativar' || acaoEmAndamento() === 'desfixar'"
+      [class.modal--destaque]="acaoEmAndamento() === 'fixar' || acaoEmAndamento() === 'alterar-responsavel'">
         <header class="modal__cabecalho">
-          <h2 id="modal-titulo" class="modal__titulo">{{ getTituloModal() }}</h2>
-          <button type="button" class="modal__fechar" (click)="!confirmando() && fecharModal()" aria-label="Fechar">
+          <div>
+            <h2 id="modal-titulo" class="modal__titulo">{{ getTituloModal() }}</h2>
+          </div>
+          <button type="button" class="modal__fechar" (click)="!confirmando() && fecharModal()" [disabled]="confirmando()" aria-label="Fechar">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </header>
         <div class="modal__conteudo">
-          <p class="modal__mensagem">{{ getMensagemConfirmacao() }}</p>
-
-          @if ((acaoEmAndamento() === 'fixar' || acaoEmAndamento() === 'alterar-responsavel') && !confirmando()) {
-            <div class="modal__campo">
-              <label for="usuario-busca" class="campo__rotulo">Usuário ativo <span class="obrigatorio" aria-hidden="true">*</span></label>
-              <div class="usuario-busca">
-                <input
-                  id="usuario-busca"
-                  type="text"
-                  class="campo"
-                  placeholder="Buscar por nome ou e-mail..."
-                  [(ngModel)]="buscaUsuario"
-                  (input)="buscaUsuario.set($event.target.value)"
-                  (focus)="usuarioFocado.set(true)"
-                  (blur)="usuarioFocado.set(false)"
-                  [disabled]="carregandoUsuarios() || confirmando()"
-                  autocomplete="off"
-                  aria-describedby="usuario-busca-desc"
-                  aria-expanded="mostrarSugestoesUsuario()"
-                  aria-controls="usuario-resultados"
-                />
-                <span id="usuario-busca-desc" class="visually-hidden">Digite o nome ou e-mail do usuário para filtrar</span>
-                @if (mostrarSugestoesUsuario()) {
-                  <div 
-                    id="usuario-resultados"
-                    class="usuario-busca__resultados" 
-                    role="listbox" 
-                    [attr.aria-label]="buscaUsuario() ? 'Usuários encontrados' : 'Todos os usuários ativos'"
-                  >
-                    @if (buscaUsuario() && usuariosFiltrados().length > 0) {
-                      @for (usuario of usuariosFiltrados(); track trackByUsuario($index, usuario)) {
-                        <button
-                          type="button"
-                          class="usuario-busca__opcao"
-                          [class.usuario-busca__opcao--selecionado]="usuarioSelecionado() === usuario.id"
-                          (click)="usuarioSelecionado.set(usuario.id); usuarioFocado.set(false); buscaUsuario.set('')"
-                          role="option"
-                          [aria-selected]="usuarioSelecionado() === usuario.id"
-                        >
-                          <span class="usuario-busca__nome">{{ usuario.nome }}</span>
-                          <span class="usuario-busca__email">{{ usuario.email }}</span>
-                        </button>
+          @if (mesaSelecionadaParaAcao(); as mesa) {
+            <div class="modal__resumo">
+              <span class="modal__mesa-icone" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 10V4h16v6M3 10h18v7H3zM5 17v4M19 17v4M7 10V7h10v3" />
+                </svg>
+              </span>
+              <span class="modal__mesa-nome">Mesa {{ mesa.codigo }}</span>
+              <span class="modal__localizacao">{{ mesa.regiao }}</span>
+            </div>
+          }
+          @if (acaoEmAndamento() === 'fixar' || acaoEmAndamento() === 'alterar-responsavel') {
+            @if (usuarioSelecionado() !== null && !editandoUsuario()) {
+              <div class="modal__resumo usuario-selecionado" role="status">
+                @if (getUsuarioSelecionado(); as usuario) {
+                  <span class="modal__mesa-icone" aria-hidden="true">{{ iniciaisUsuario(usuario.nome) }}</span>
+                  <span class="usuario-selecionado__dados">
+                    <span class="admin-mesa-page__email">Fixar para</span>
+                    <strong>{{ usuario.nome }}</strong>
+                    <span class="admin-mesa-page__email">{{ usuario.email }}</span>
+                  </span>
+                }
+                <button
+                  type="button"
+                  class="botao botao--contorno botao--pequeno"
+                  (click)="trocarUsuario()"
+                  [disabled]="confirmando()"
+                >
+                  Trocar
+                </button>
+              </div>
+            } @else {
+              <p class="modal__mensagem">{{ getMensagemConfirmacao() }}</p>
+              <div class="modal__campo">
+                <label for="usuario-busca" class="campo__rotulo">Fixar para <span class="obrigatorio" aria-hidden="true">*</span></label>
+                <div class="usuario-busca">
+                  <input
+                    id="usuario-busca"
+                    type="text"
+                    class="campo"
+                    placeholder="Buscar por nome ou e-mail..."
+                    [(ngModel)]="buscaUsuario"
+                    (input)="buscaUsuario.set($event.target.value)"
+                    (focus)="usuarioFocado.set(true)"
+                    (blur)="usuarioFocado.set(false)"
+                    [disabled]="carregandoUsuarios() || confirmando()"
+                    autocomplete="off"
+                    aria-describedby="usuario-busca-desc"
+                    [attr.aria-expanded]="mostrarSugestoesUsuario()"
+                    aria-controls="usuario-resultados"
+                  />
+                  <span id="usuario-busca-desc" class="visually-hidden">Digite o nome ou e-mail do usuário para filtrar</span>
+                  @if (mostrarSugestoesUsuario()) {
+                    <div
+                      id="usuario-resultados"
+                      class="usuario-busca__resultados"
+                      role="listbox"
+                      [attr.aria-label]="buscaUsuario() ? 'Usuários encontrados' : 'Todos os usuários ativos'"
+                    >
+                      @if (buscaUsuario() && usuariosFiltrados().length > 0) {
+                        @for (usuario of usuariosFiltrados(); track usuario.id) {
+                          <button
+                            type="button"
+                            class="usuario-busca__opcao"
+                            [class.usuario-busca__opcao--selecionado]="usuarioSelecionado() === usuario.id"
+                            (pointerdown)="$event.preventDefault()"
+                            (click)="selecionarUsuario(usuario.id)"
+                            role="option"
+                            [aria-selected]="usuarioSelecionado() === usuario.id"
+                          >
+                            <span class="usuario-busca__nome">{{ usuario.nome }}</span>
+                            <span class="usuario-busca__email">{{ usuario.email }}</span>
+                          </button>
+                        }
+                      } @else if (buscaUsuario() && !carregandoUsuarios() && usuariosFiltrados().length === 0) {
+                        <div class="usuario-busca__vazio" role="status">Nenhum usuário encontrado</div>
+                      } @else if (!buscaUsuario() && usuariosAtivos().length > 0 && !carregandoUsuarios()) {
+                        @for (usuario of usuariosAtivos(); track usuario.id) {
+                          <button
+                            type="button"
+                            class="usuario-busca__opcao"
+                            [class.usuario-busca__opcao--selecionado]="usuarioSelecionado() === usuario.id"
+                            (pointerdown)="$event.preventDefault()"
+                            (click)="selecionarUsuario(usuario.id)"
+                            role="option"
+                            [aria-selected]="usuarioSelecionado() === usuario.id"
+                          >
+                            <span class="usuario-busca__nome">{{ usuario.nome }}</span>
+                            <span class="usuario-busca__email">{{ usuario.email }}</span>
+                          </button>
+                        }
                       }
-                    } @else if (buscaUsuario() && !carregandoUsuarios() && usuariosFiltrados().length === 0) {
-                      <div class="usuario-busca__vazio" role="status">Nenhum usuário encontrado</div>
-                    } @else if (!buscaUsuario() && usuariosAtivos().length > 0 && !carregandoUsuarios()) {
-                      @for (usuario of usuariosAtivos(); track trackByUsuario($index, usuario)) {
-                        <button
-                          type="button"
-                          class="usuario-busca__opcao"
-                          [class.usuario-busca__opcao--selecionado]="usuarioSelecionado() === usuario.id"
-                          (click)="usuarioSelecionado.set(usuario.id); usuarioFocado.set(false); buscaUsuario.set('')"
-                          role="option"
-                          [aria-selected]="usuarioSelecionado() === usuario.id"
-                        >
-                          <span class="usuario-busca__nome">{{ usuario.nome }}</span>
-                          <span class="usuario-busca__email">{{ usuario.email }}</span>
-                        </button>
-                      }
-                    }
-                  </div>
+                    </div>
+                  }
+                </div>
+                @if (carregandoUsuarios()) {
+                  <p class="campo__erro" role="status">Carregando usuários...</p>
+                } @if (erroUsuarios()) {
+                  <p class="campo__erro" role="alert">{{ erroUsuarios() }} <button type="button" class="botao--link" (click)="carregarUsuariosAtivos()">Tentar novamente</button></p>
+                } @if (!carregandoUsuarios() && !erroUsuarios() && usuariosAtivos().length === 0) {
+                  <p class="campo__erro" role="alert">Nenhum usuário ativo disponível</p>
                 }
               </div>
-              @if (carregandoUsuarios()) {
-                <p class="campo__erro" role="status">Carregando usuários...</p>
-              } @if (erroUsuarios()) {
-                <p class="campo__erro" role="alert">{{ erroUsuarios() }} <button type="button" class="botao--link" (click)="carregarUsuariosAtivos()">Tentar novamente</button></p>
-              } @if (!carregandoUsuarios() && !erroUsuarios() && usuariosAtivos().length === 0) {
-                <p class="campo__erro" role="alert">Nenhum usuário ativo disponível</p>
-              }
-            </div>
+            }
+          } @else {
+            <p class="modal__mensagem">{{ getMensagemConfirmacao() }}</p>
           }
 
           @if (acaoEmAndamento() === 'alterar-responsavel' && !confirmando()) {
-            <div class="modal__info">
-              <strong>Responsável atual:</strong> {{ getResponsavelAtual() }}
-            </div>
+            <p class="modal__responsavel-atual"><strong>Atual:</strong> {{ getResponsavelAtual() }}</p>
           }
 
           @if (erroAcao()) {
@@ -244,9 +383,8 @@
           <button
             type="button"
             class="botao"
-            [class.botao--primario]="acaoEmAndamento() === 'ativar' || acaoEmAndamento() === 'fixar'"
+            [class.botao--primario]="acaoEmAndamento() === 'ativar' || acaoEmAndamento() === 'fixar' || acaoEmAndamento() === 'alterar-responsavel'"
             [class.botao--perigo]="acaoEmAndamento() === 'inativar' || acaoEmAndamento() === 'desfixar'"
-            [class.botao--secundario]="acaoEmAndamento() === 'alterar-responsavel'"
             (click)="confirmarAcao()"
             [disabled]="confirmando() || (acaoEmAndamento() === 'fixar' || acaoEmAndamento() === 'alterar-responsavel') && !usuarioSelecionado()"
           >

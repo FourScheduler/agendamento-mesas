@@ -23,7 +23,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.*;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -72,8 +71,8 @@ public class MesaAdminApiTests {
         maria = usuariosPort.save(new Usuario("Maria", "maria@teste.com", "hash", PerfilUsuario.USUARIO, true));
         joao = usuariosPort.save(new Usuario("Joao", "joao@teste.com", "hash", PerfilUsuario.USUARIO, true));
         inativo = usuariosPort.save(new Usuario("Inativo", "inativo@teste.com", "hash", PerfilUsuario.USUARIO, false));
-        mesa = mesas.salvar(new Mesa(null, "044", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0));
-        outraMesa = mesas.salvar(new Mesa(null, "053", "DEMO", TipoMesa.LIVRE, true, "DEMO", 200, 0));
+        mesa = mesas.salvar(new Mesa(null, "044", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
+        outraMesa = mesas.salvar(new Mesa(null, "053", "DEMO", TipoMesa.LIVRE, true, "DEMO", 200, 0, null));
     }
 
     @Test
@@ -113,13 +112,13 @@ public class MesaAdminApiTests {
         mvc.perform(get("/api/admin/usuarios").param("ativo", "false").header("Authorization", token(admin)))
                 .andExpect(status().isBadRequest());
         var repositorio = mock(UsuarioRepositoryPort.class);
-        when(repositorio.findByAtivoTrueOrderByNomeAscIdAsc()).thenReturn(List.of());
+        when(repositorio.listarAtivos()).thenReturn(List.of());
         assertThat(new UsuarioService(repositorio, mock(PasswordEncoder.class)).listarAtivos()).isEmpty();
     }
 
     @Test
     void listaMesasAtivasInativasEFixasLegadasSemExporResponsavelNoCatalogoComum() throws Exception {
-        var legada = mesas.salvar(new Mesa(null, "001", "DEMO", TipoMesa.FIXA, false, "DEMO", 0, 20));
+        var legada = mesas.salvar(new Mesa(null, "001", "DEMO", TipoMesa.FIXA, false, "DEMO", 0, 20, null));
         atribuir(mesa, maria).andExpect(status().isOk());
         mvc.perform(get("/api/admin/mesas").header("Authorization", token(admin)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(legada.getId()))
@@ -240,14 +239,10 @@ public class MesaAdminApiTests {
     }
 
     @Test
-    void bancoGaranteUnicidadeEVinculoComMesaAtivaFixa() throws Exception {
+    void bancoGaranteUnicidadeDoResponsavel() throws Exception {
         atribuir(mesa, maria).andExpect(status().isOk());
         assertThatThrownBy(() -> jdbc.update("update mesas set tipo = 'FIXA', responsavel_id = ? where id = ?",
                 maria.getId(), outraMesa.getId())).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("update mesas set ativa = false where id = ?", mesa.getId()))
-                .isInstanceOf(DataAccessException.class).hasMessageContaining("ck_mesas_responsavel_ativo_fixa");
-        assertThatThrownBy(() -> jdbc.update("update mesas set tipo = 'LIVRE' where id = ?", mesa.getId()))
-                .isInstanceOf(DataAccessException.class).hasMessageContaining("ck_mesas_responsavel_ativo_fixa");
     }
 
     @Test

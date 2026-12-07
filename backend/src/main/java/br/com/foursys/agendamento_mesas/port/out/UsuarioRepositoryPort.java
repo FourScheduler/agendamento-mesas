@@ -18,6 +18,8 @@ public interface UsuarioRepositoryPort {
 
     Optional<Usuario> buscarPorEmail(String email);
 
+    Optional<Usuario> buscarPorIdentidadeMicrosoft(String tenantId, String objectId);
+
     void deletarTodos();
 
     boolean existePorEmail(String email);
@@ -28,5 +30,5 @@ public interface UsuarioRepositoryPort {
 
     List<UsuarioAdminResumo> listarAtivos();
 
-    List<Usuario> findByAtivoTrueOrderByNomeAscIdAsc();
+    List<UsuarioAdminResumo> buscarAtivosPorTermo(String termo);
 }

@@ -1,3 +1,51 @@
+app-planta-mesas .mesa.ocupada:not(.inativa):not(.sua-reserva) {
+  background: linear-gradient(
+      145deg,
+      #fffafa,
+      #fff0f0);
+  border-color: #f1b5b5;
+  color: #a83d3d;
+  filter: none;
+}
+app-planta-mesas .mesa.ocupada.selecionada:not(.sua-reserva) {
+  outline-color: #83b4ed;
+  box-shadow: 0 0 0 6px rgb(131 180 237 / 12%);
+}
+app-planta-mesas .mesa.ocupada .mesa__diaria {
+  max-width: 100%;
+  color: #a83d3d;
+  line-height: 1.2;
+}
+app-planta-mesas .amostra--ocupada {
+  background: #eaf3ff;
+  border: 2px solid #83b4ed;
+}
+app-planta-mesas .mesa--tooltip .mesa__codigo {
+  visibility: hidden;
+}
+app-planta-mesas .mesa-tooltip {
+  box-sizing: border-box;
+  transition: none;
+  animation: none;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 8px 12px;
+  border: 1px solid #71717a;
+  border-radius: 16px;
+  background: #52525b;
+  color: #fff;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 :root {
   --navy: #222239;
   --navy-soft: #13131f;
@@ -156,6 +204,41 @@ input {
 .campo__entrada:focus {
   border-color: var(--orange);
 }
+.mapa__data-modal:not(.mapa__data-modal--sobreposto) .campo {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+}
+.mapa__data-modal:not(.mapa__data-modal--sobreposto) .campo__rotulo {
+  flex: 0 0 auto;
+  color: var(--navy);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mapa__data-modal:not(.mapa__data-modal--sobreposto) app-calendario-reserva {
+  min-width: 0;
+}
+.mapa__data-modal:not(.mapa__data-modal--sobreposto) .mapa__data-controle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mapa__data-modal:not(.mapa__data-modal--sobreposto) .mapa__data-controle > svg {
+  flex: 0 0 auto;
+  color: var(--orange-dark);
+}
+.mapa__data-modal:not(.mapa__data-modal--sobreposto) .campo__entrada {
+  width: 136px;
+  box-sizing: border-box;
+  padding: 0.5rem 0.625rem;
+  color: var(--navy);
+  font-weight: 700;
+  text-align: center;
+}
+.mapa__data-modal:not(.mapa__data-modal--sobreposto) .campo__entrada::-webkit-datetime-edit {
+  text-align: center;
+}
 .campo__erro {
   color: var(--error);
   font-size: 0.8125rem;
@@ -213,4 +296,23 @@ input {
 .amostra--selecionada {
   background: var(--selection-bg);
   border: 2px solid var(--orange-400);
+}
+@media (min-width: 769px) {
+  div.agendamento__grid[class] { row-gap: 0.75rem; }
+  .agendamento__grid > .mesas-livres__titulo {
+    grid-area: 1 / 1;
+    margin-bottom: 0;
+  }
+  .agendamento__grid > .mesas-livres { grid-area: 2 / 1; }
+  .agendamento__grid > .resumo-limite {
+    grid-area: 2 / 2;
+    align-self: stretch;
+    contain: size;
+    min-height: 0;
+  }
+  .resumo-limite > aside.resumo-reserva {
+    max-height: min(100%, calc(100dvh - 170px));
+    min-height: 0;
+    overflow-y: auto;
+  }
 }

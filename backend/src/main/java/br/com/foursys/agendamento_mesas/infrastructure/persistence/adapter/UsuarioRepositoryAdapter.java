@@ -4,6 +4,7 @@ import br.com.foursys.agendamento_mesas.dto.UsuarioAdminResumo;
 import br.com.foursys.agendamento_mesas.infrastructure.persistence.repository.UsuarioJpaRepository;
 import br.com.foursys.agendamento_mesas.model.Usuario;
 import br.com.foursys.agendamento_mesas.port.out.UsuarioRepositoryPort;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -38,6 +39,11 @@ public class UsuarioRepositoryAdapter implements UsuarioRepositoryPort {
     }
 
     @Override
+    public Optional<Usuario> buscarPorIdentidadeMicrosoft(String tenantId, String objectId) {
+        return usuarioJpaRepository.findByMicrosoftTenantIdAndMicrosoftObjectId(tenantId, objectId);
+    }
+
+    @Override
     public void deletarTodos() {
         usuarioJpaRepository.deleteAll();
     }
@@ -63,7 +69,9 @@ public class UsuarioRepositoryAdapter implements UsuarioRepositoryPort {
     }
 
     @Override
-    public List<Usuario> findByAtivoTrueOrderByNomeAscIdAsc() {
-        return usuarioJpaRepository.findByAtivoTrueOrderByNomeAscIdAsc();
+    public List<UsuarioAdminResumo> buscarAtivosPorTermo(String termo) {
+        return usuarioJpaRepository.buscarAtivosPorTermo(termo, PageRequest.of(0, 20)).stream()
+            .map(u -> new UsuarioAdminResumo(u.getId(), u.getNome(), u.getEmail(), u.getPapel(), u.isAtivo()))
+            .toList();
     }
 }

@@ -38,6 +38,10 @@ public class Reserva {
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "criado_por_id")
+    private Usuario criadoPor;
+
     @Column(name = "data", nullable = false)
     private LocalDate data;
 
@@ -53,6 +57,9 @@ public class Reserva {
 
     @Column(name = "cancelada_em")
     private LocalDateTime canceladaEm;
+
+    @Column(name = "chave_requisicao", length = 36)
+    private String chaveRequisicao;
 
     protected Reserva() {
     }

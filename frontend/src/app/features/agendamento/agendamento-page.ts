@@ -3,17 +3,21 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, of, timer } from 'rxjs';
+import { catchError, distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
 import { AuthService, UsuarioAdminResumo } from '../../core/auth/auth.service';
 import { MesaService } from '../mesas/mesa.service';
 import { ReservaDiaria } from '../reservas/reserva-diaria';
 import { Mesa } from '../mesas/mesa';
 import { Notificacao } from '../../shared/notificacao/notificacao';
 import { ReservaService } from './reserva.service';
+import { CalendarioReserva } from '../reservas/calendario-reserva';
+import { Paginacao } from '../../shared/paginacao/paginacao';
 
 @Component({
   selector: 'app-agendamento-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, Notificacao],
+  imports: [CommonModule, FormsModule, Notificacao, CalendarioReserva, Paginacao],
   providers: [ReservaDiaria],
   templateUrl: './agendamento-page.html',
   styleUrl: './agendamento-page.css',
@@ -41,24 +45,29 @@ export class AgendamentoPage {
   readonly carregandoMesas = signal(false);
   readonly erroConsulta = signal('');
 
+  // Paginação
+  readonly pagina = signal(0);
+  readonly tamanhoPagina = signal(10);
+  readonly paginaAtual = computed(() => Math.min(this.pagina(), Math.max(0, Math.ceil(this.mesasFiltradas().length / this.tamanhoPagina()) - 1)));
+  readonly mesasPaginadas = computed(() => this.mesasFiltradas().slice(
+    this.paginaAtual() * this.tamanhoPagina(), (this.paginaAtual() + 1) * this.tamanhoPagina()));
+
   // Usuários ativos (para admin escolher solicitante)
   readonly usuariosAtivos = signal<readonly UsuarioAdminResumo[]>([]);
-  readonly carregandoUsuarios = signal(true);
+  readonly carregandoUsuarios = signal(false);
+  readonly erroBuscaSolicitante = signal('');
   readonly solicitanteSelecionado = signal<number | null>(null);
+  readonly solicitanteEscolhido = signal<UsuarioAdminResumo | null>(null);
   readonly buscaSolicitante = signal('');
   readonly solicitanteFocado = signal(false);
-
-  readonly usuariosFiltrados = computed(() => {
-    const termo = this.buscaSolicitante().trim().toLowerCase();
-    if (!termo) return this.usuariosAtivos();
-    return this.usuariosAtivos().filter(u =>
-      u.nome.toLowerCase().includes(termo) ||
-      u.email.toLowerCase().includes(termo)
-    );
-  });
+  private readonly termosBuscaSolicitante = new Subject<string>();
 
   readonly mostrarSugestoesSolicitante = computed(() => 
-    this.solicitanteFocado() && !this.carregandoUsuarios()
+    this.solicitanteFocado() && (
+      this.buscaSolicitante().trim().length > 0 ||
+      this.carregandoUsuarios() ||
+      !!this.erroBuscaSolicitante()
+    )
   );
 
   readonly mesasFiltradas = computed(() => {
@@ -74,7 +83,7 @@ export class AgendamentoPage {
       m.codigo.toLowerCase().includes(termoNormalizado) ||
       m.codigo.toLowerCase().includes(termo) ||
       `mesa ${m.codigo}`.toLowerCase().includes(termo) ||
-      m.regiao.toLowerCase().includes(termo)
+      m.regiao.toLocaleLowerCase('pt-BR').includes(termo)
     );
 
     // Prioriza mesas livres no topo
@@ -108,7 +117,34 @@ export class AgendamentoPage {
   // UI extras
   readonly stepAtual = signal(1);
 
+  // Indica se há mesa selecionada (para controlar layout responsivo)
+  readonly temMesaSelecionada = computed(() => !!this.mesaSelecionada());
+
   constructor() {
+    this.termosBuscaSolicitante.pipe(
+      distinctUntilChanged(),
+      tap(termo => {
+        this.erroBuscaSolicitante.set('');
+        this.usuariosAtivos.set([]);
+        this.carregandoUsuarios.set(termo.length >= 2);
+      }),
+      switchMap(termo => termo.length >= 2
+        ? timer(250).pipe(
+            switchMap(() => this.reservas.buscarUsuariosAtivos(termo).pipe(
+              catchError(() => {
+                this.erroBuscaSolicitante.set('Não foi possível buscar usuários. Tente novamente.');
+                return of([]);
+              }),
+            )),
+          )
+        : of([]),
+      ),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(usuarios => {
+      this.usuariosAtivos.set(usuarios);
+      this.carregandoUsuarios.set(false);
+    });
+
     // Carrega catálogo completo uma vez
     this.mesas.listar()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -117,28 +153,13 @@ export class AgendamentoPage {
         error: () => this.todasMesas.set([]),
       });
 
-    // Carrega usuários ativos se for admin
-    effect((onCleanup) => {
-      if (this.isAdmin()) {
-        this.reservas.listarUsuariosAtivos()
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe({
-            next: (usuarios) => {
-              this.usuariosAtivos.set(usuarios);
-              this.carregandoUsuarios.set(false);
-              this.buscaSolicitante.set('');
-              // Por padrão, seleciona o próprio usuário
-              const eu = this.usuario();
-              if (eu) this.solicitanteSelecionado.set(eu.id);
-            },
-            error: () => {
-              this.usuariosAtivos.set([]);
-              this.carregandoUsuarios.set(false);
-            },
-          });
+    if (this.isAdmin()) {
+      const eu = this.usuario();
+      if (eu) {
+        this.solicitanteSelecionado.set(eu.id);
+        this.solicitanteEscolhido.set({ ...eu, ativo: true });
       }
-      onCleanup(() => {});
-    });
+    }
 
     effect((onCleanup) => {
       // Reage a mudanças de data ou trigger de atualização
@@ -181,14 +202,51 @@ export class AgendamentoPage {
   }
 
   selecionarMesa(mesa: Mesa) {
-    if (!this.confirmando() && !this.carregandoMesas() && this.estaDisponivel(mesa)) {
-      this.reserva.selecionar(mesa);
+    if (!this.confirmando() && !this.carregandoMesas()
+      && this.estaDisponivel(mesa)) {
+      if (this.mesaSelecionada()?.id === mesa.id) {
+        this.reserva.limparSelecao();
+      } else {
+        this.reserva.selecionar(mesa);
+      }
     }
   }
 
   confirmarReserva() {
     const solicitanteId = this.isAdmin() ? this.solicitanteSelecionado() : null;
+    if (this.isAdmin() && solicitanteId === null) return;
     this.reserva.confirmarComSolicitante(solicitanteId);
+  }
+
+  buscarSolicitantes(termo: string) {
+    const busca = termo.trim();
+    this.buscaSolicitante.set(termo);
+    this.solicitanteSelecionado.set(null);
+    this.solicitanteEscolhido.set(null);
+    this.usuariosAtivos.set([]);
+    this.erroBuscaSolicitante.set('');
+    this.termosBuscaSolicitante.next(busca);
+  }
+
+  selecionarSolicitante(usuario: UsuarioAdminResumo) {
+    this.solicitanteSelecionado.set(usuario.id);
+    this.solicitanteEscolhido.set(usuario);
+    this.buscaSolicitante.set('');
+    this.usuariosAtivos.set([]);
+    this.solicitanteFocado.set(false);
+    this.termosBuscaSolicitante.next('');
+  }
+
+  iniciaisSolicitante(nome: string): string {
+    return nome.trim().split(/\s+/).slice(0, 2).map(parte => parte[0]).join('').toLocaleUpperCase('pt-BR');
+  }
+
+  fecharSugestoesSeFora(event: FocusEvent) {
+    const container = event.currentTarget;
+    const proximoFoco = event.relatedTarget;
+    if (!(container instanceof HTMLElement) || !(proximoFoco instanceof Node) || !container.contains(proximoFoco)) {
+      this.solicitanteFocado.set(false);
+    }
   }
 
   irParaMapa() {
@@ -213,6 +271,9 @@ export class AgendamentoPage {
     }
     if (!this.solicitanteSelecionado()) {
       return this.usuario()?.nome ?? '';
+    }
+    if (this.solicitanteEscolhido()?.id === this.solicitanteSelecionado()) {
+      return this.solicitanteEscolhido()?.nome ?? '';
     }
     const solicitante = this.usuariosAtivos().find(u => u.id === this.solicitanteSelecionado());
     return solicitante?.nome ?? this.usuario()?.nome ?? '';

@@ -1,24 +1,135 @@
 :host {
-  display: block;
-  min-height: 100vh;
+  display: flex;
+  min-height: 100%;
   background: var(--page-bg);
 }
 .login-page {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  padding: 2rem 1rem;
+  flex: 1;
+  min-width: 0;
+  gap: clamp(2rem, 7vw, 7rem);
+  padding: 3rem 1.5rem;
+  background: linear-gradient(135deg, #f7f8fa, #e5e7eb);
+}
+.apresentacao {
+  width: min(100%, 430px);
+  color: var(--navy);
+}
+.marca {
+  color: var(--orange-dark);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.apresentacao h1 {
+  margin: 1rem 0;
+  font-size: clamp(2rem, 3.5vw, 3rem);
+  line-height: 1.15;
+}
+.apresentacao > p:not(.marca) {
+  color: var(--muted);
+  line-height: 1.8;
+}
+.ilustracao {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  margin: 2rem auto 0;
+  color: var(--orange-dark);
 }
 .login {
   width: min(100%, 440px);
+  flex-shrink: 0;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgb(34 34 57 / 8%);
+}
+.login .cartao__cabecalho {
+  padding: 2rem 2rem 0;
+  border: 0;
+}
+.login h2 {
+  margin: 0 0 0.5rem;
+  color: var(--navy);
+}
+.login .cartao__cabecalho p {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.login__acoes {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem 2rem 2rem;
+}
+.login .campo__entrada,
+.entrar {
+  border-radius: 12px;
 }
 form {
   display: grid;
-  gap: 1.25rem;
-  padding: 1.5rem;
+  gap: 1rem;
+  padding-top: 1rem;
 }
 .entrar {
   width: 100%;
-  justify-content: space-between;
+  justify-content: center;
+}
+.entrar-microsoft {
+  min-height: 48px;
+  border-color: var(--border);
+  background: var(--card-bg);
+  color: var(--navy);
+  font-weight: 800;
+  text-align: center;
+}
+.entrar-microsoft:hover:not([aria-disabled='true']) {
+  border-color: var(--gray-500);
+  background: var(--page-bg);
+}
+.entrar-microsoft[aria-disabled='true'] {
+  background: var(--card-bg);
+  opacity: 0.6;
+  cursor: default;
+}
+.microsoft-simbolo {
+  display: grid;
+  grid-template-columns: repeat(2, 8px);
+  grid-auto-rows: 8px;
+  gap: 2px;
+}
+.microsoft-simbolo span:nth-child(1) { background: #f25022; }
+.microsoft-simbolo span:nth-child(2) { background: #7fba00; }
+.microsoft-simbolo span:nth-child(3) { background: #00a4ef; }
+.microsoft-simbolo span:nth-child(4) { background: #ffb900; }
+.login__status {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.login-local {
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-soft);
+}
+.login-local summary {
+  width: fit-content;
+  color: var(--navy);
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .login-page {
+    flex-direction: column;
+    gap: 2rem;
+  }
+  .apresentacao { text-align: center; }
+  .ilustracao { display: none; }
+}
+
+@media (max-width: 400px) {
+  .login .cartao__cabecalho,
+  .login__acoes {
+    padding-inline: 1.25rem;
+  }
 }

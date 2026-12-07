@@ -7,6 +7,11 @@ import br.com.foursys.agendamento_mesas.port.out.ReservaRepositoryPort;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,8 +40,42 @@ public class ReservaRepositoryAdapter implements ReservaRepositoryPort {
     }
 
     @Override
+    public Optional<Long> buscarUsuarioId(Long reservaId) {
+        return reservaJpaRepository.buscarUsuarioId(reservaId);
+    }
+
+    @Override
+    public Optional<Reserva> buscarPorAutorEChave(Long autorId, String chave) {
+        return reservaJpaRepository.buscarPorAutorEChave(autorId, chave);
+    }
+
+    @Override
+    @Transactional
+    public int excluirCanceladasAte(LocalDateTime limite, int tamanhoLote) {
+        var ids = reservaJpaRepository.buscarCanceladasParaRetencao(limite, PageRequest.of(0, tamanhoLote));
+        return ids.isEmpty() ? 0 : reservaJpaRepository.excluirCanceladasAte(ids, limite);
+    }
+
+    @Override
     public List<Reserva> buscarTodos() {
         return reservaJpaRepository.findAll();
+    }
+
+    @Override
+    public Page<Reserva> listarPagina(Long usuarioId, LocalDate inicio, LocalDate fim,
+            Collection<StatusReserva> status, Pageable pagina) {
+        return reservaJpaRepository.listarPagina(usuarioId, inicio, fim, status, pagina);
+    }
+
+    @Override
+    public List<Reserva> buscarOcupacoesNaData(LocalDate data, Collection<Long> mesaIds,
+            Collection<StatusReserva> bloqueios) {
+        return reservaJpaRepository.buscarOcupacoesNaData(data, mesaIds, bloqueios);
+    }
+
+    @Override
+    public List<Reserva> listarTodas(LocalDate inicio, LocalDate fim, StatusReserva status) {
+        return reservaJpaRepository.listarTodas(inicio, fim, status);
     }
 
     @Override
@@ -60,18 +99,24 @@ public class ReservaRepositoryAdapter implements ReservaRepositoryPort {
     }
 
     @Override
+    public Optional<Reserva> buscarReservaDoUsuarioNaData(Long usuarioId, LocalDate data, Collection<StatusReserva> bloqueios) {
+        return reservaJpaRepository
+            .findFirstByUsuarioIdAndDataAndStatusInOrderByIdDesc(usuarioId, data, bloqueios);
+    }
+
+    @Override
+    public boolean mesaTemReservasDesde(Long mesaId, LocalDate inicio, Collection<StatusReserva> bloqueios) {
+        return reservaJpaRepository.mesaTemReservasDesde(mesaId, inicio, bloqueios);
+    }
+
+    @Override
+    public boolean usuarioTemReservasDesde(Long usuarioId, LocalDate inicio, Collection<StatusReserva> bloqueios) {
+        return reservaJpaRepository.usuarioTemReservasDesde(usuarioId, inicio, bloqueios);
+    }
+
+    @Override
     public void sincronizar() {
         reservaJpaRepository.flush();
-    }
-
-    @Override
-    public boolean mesaTemReservasDesde(Long mesaId, LocalDate data, Collection<StatusReserva> bloqueios) {
-        return reservaJpaRepository.mesaTemReservasDesde(mesaId, data, bloqueios);
-    }
-
-    @Override
-    public boolean usuarioTemReservasDesde(Long usuarioId, LocalDate data, Collection<StatusReserva> bloqueios) {
-        return reservaJpaRepository.usuarioTemReservasDesde(usuarioId, data, bloqueios);
     }
 
     @Override

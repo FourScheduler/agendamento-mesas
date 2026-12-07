@@ -1,14 +1,16 @@
 package br.com.foursys.agendamento_mesas.infrastructure.persistence.repository;
 
 import br.com.foursys.agendamento_mesas.model.Usuario;
-import java.util.List;
-import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface UsuarioJpaRepository extends JpaRepository<Usuario, Long> {
@@ -18,10 +20,21 @@ public interface UsuarioJpaRepository extends JpaRepository<Usuario, Long> {
 
     Optional<Usuario> findByEmail(String email);
 
+    Optional<Usuario> findByMicrosoftTenantIdAndMicrosoftObjectId(String tenantId, String objectId);
+
     boolean existsByEmail(String email);
 
-    @Query("select u from Usuario u where u.ativo = true order by u.nome")
+    @Query("select u from Usuario u where u.ativo = true order by u.nome, u.id")
     List<Usuario> findAllAtivos();
 
-    List<Usuario> findByAtivoTrueOrderByNomeAscIdAsc();
+    @Query("""
+        select u from Usuario u
+        where u.ativo = true
+          and (
+            lower(u.nome) like lower(concat('%', :termo, '%'))
+            or lower(u.email) like lower(concat('%', :termo, '%'))
+          )
+        order by u.nome
+        """)
+    List<Usuario> buscarAtivosPorTermo(@Param("termo") String termo, Pageable pageable);
 }

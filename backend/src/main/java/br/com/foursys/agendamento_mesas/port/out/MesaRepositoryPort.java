@@ -24,11 +24,11 @@ public interface MesaRepositoryPort {
 
     Optional<Long> buscarResponsavelId(Long mesaId);
 
-    Optional<Mesa> buscarPorResponsavelId(Long usuarioId);
-
-    List<Mesa> buscarTodosComResponsavelPorCodigoAsc();
-
     List<Mesa> buscarTodosPorCodigoAsc();
+
+    List<Mesa> buscarPorTrechoCodigoAsc(String termo);
+
+    List<Mesa> buscarPorTrechoCodigoOuRegiaoAsc(String termo);
 
     List<Mesa> buscarMesasDisponiveis(
         LocalDate data,
@@ -41,4 +41,8 @@ public interface MesaRepositoryPort {
     long contar();
 
     boolean existePorCodigo(String codigo);
+
+    Optional<Mesa> buscarPorResponsavelId(Long usuarioId);
+
+    boolean existeOutraMesaPorResponsavelId(Long usuarioId, Long mesaId);
 }

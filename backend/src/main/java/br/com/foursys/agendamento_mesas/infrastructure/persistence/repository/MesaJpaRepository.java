@@ -1,5 +1,7 @@
 package br.com.foursys.agendamento_mesas.infrastructure.persistence.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
+
 import br.com.foursys.agendamento_mesas.enums.StatusReserva;
 import br.com.foursys.agendamento_mesas.enums.TipoMesa;
 import br.com.foursys.agendamento_mesas.model.Mesa;
@@ -19,19 +21,26 @@ public interface MesaJpaRepository extends JpaRepository<Mesa, Long> {
     @Query("select m from Mesa m where m.id = :id")
     Optional<Mesa> buscarParaReserva(@Param("id") Long id);
 
+    @Query("select u.id from Mesa m left join m.responsavel u where m.id = :id")
+    Optional<Long> buscarResponsavelId(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = "responsavel")
     List<Mesa> findAllByOrderByCodigoAsc();
+
+    List<Mesa> findAllByCodigoContainingOrderByCodigoAsc(String codigo);
+
+    List<Mesa> findAllByCodigoContainingIgnoreCaseOrRegiaoContainingIgnoreCaseOrderByCodigoAsc(
+        String codigo,
+        String regiao
+    );
 
     Optional<Mesa> findByCodigo(String codigo);
 
     boolean existsByCodigo(String codigo);
 
-    @Query("select u.id from Mesa m left join m.responsavel u where m.id = :id")
-    Optional<Long> buscarResponsavelId(@Param("id") Long id);
+    Optional<Mesa> findByResponsavel_Id(Long responsavelId);
 
-    Optional<Mesa> findByResponsavelId(Long usuarioId);
-
-    @Query("select m from Mesa m left join fetch m.responsavel order by m.codigo")
-    List<Mesa> buscarTodosComResponsavelPorCodigoAsc();
+    boolean existsByResponsavel_IdAndIdNot(Long responsavelId, Long mesaId);
 
     @Query("""
     SELECT m

@@ -42,7 +42,7 @@ public class MesaAdminService {
 
     @Transactional(readOnly = true)
     public List<MesaAdminResponse> listar() {
-        return mesas.buscarTodosComResponsavelPorCodigoAsc().stream().map(MesaAdminResponse::de).toList();
+        return mesas.buscarTodosPorCodigoAsc().stream().map(MesaAdminResponse::de).toList();
     }
 
     public MesaAdminResponse atribuir(Long mesaId, AtribuirResponsavelRequest request) {
@@ -67,6 +67,7 @@ public class MesaAdminService {
             throw conflito("O usuário selecionado possui reservas de hoje em diante. Resolva-as antes de atribuir uma mesa fixa.");
         }
         mesa.setResponsavel(novo);
+        mesa.setOcupante(novo.getNome());
         mesa.setTipo(TipoMesa.FIXA);
         mesas.salvarESincronizar(mesa);
         return MesaAdminResponse.de(mesa);
@@ -79,6 +80,7 @@ public class MesaAdminService {
         Mesa mesa = bloquearMesa(mesaId);
         validarResponsavelObservado(mesa, anterior);
         mesa.setResponsavel(null);
+        mesa.setOcupante(null);
         mesa.setTipo(TipoMesa.LIVRE);
         mesas.salvarESincronizar(mesa);
         return MesaAdminResponse.de(mesa);

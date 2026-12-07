@@ -10,9 +10,9 @@ Parte do MVP: issue #1.
 2. Usuário consulta a **planta de mesas** (`GET /api/mesas`) e a **disponibilidade da data** (`GET /api/mesas/disponiveis?data=...`).
 3. Usuário seleciona uma mesa **LIVRE**, **ativa** e sem reserva na data.
 4. Usuário **revisa** o resumo (mesa, data e solicitante).
-5. Usuário **autentica** quando ainda não estiver logado (`POST /api/auth/login`).
+5. Usuário **autentica** quando ainda não estiver logado, pelo login local ou pelo SSO quando habilitado.
 6. Usuário **confirma**: uma única chamada `POST /api/reservas` cria a reserva diretamente em estado `CONFIRMADA`.
-7. Evolução futura: usuário **consulta** suas reservas (`GET /api/reservas/minhas`) e pode **cancelar** a qualquer momento (`PATCH /api/reservas/{id}/cancelamento`).
+7. Usuário **consulta** suas reservas (`GET /api/reservas/minhas`) e pode **cancelar** a qualquer momento (`PATCH /api/reservas/{id}/cancelamento`).
 
 Todas as rotas, inclusive a consulta, exigem token de autenticação. Sem token a resposta é `401`.
 
@@ -28,9 +28,7 @@ Todas as rotas, inclusive a consulta, exigem token de autenticação. Sem token 
 | Estado ativo | Mesa inativa aparece identificada na planta e não pode ser reservada. |
 | Referência visual | Posição aproximada na planta, usada apenas para desenho no frontend. Não define regra de negócio. |
 
-Somente o **administrador** fixa ou desfixa uma mesa pelas operações de responsável
-em `/api/admin/mesas/{id}/responsavel`. Ativação é independente e usa
-`PATCH /api/admin/mesas/{id}/estado`.
+Somente o **administrador** alterna o tipo `FIXA`/`LIVRE` de uma mesa (`PATCH /api/admin/mesas/{id}/tipo`).
 
 ## Regras de negócio confirmadas
 
@@ -43,12 +41,34 @@ em `/api/admin/mesas/{id}/responsavel`. Ativação é independente e usa
 | 5 | Sobreposição da mesma mesa | Uma mesa não pode ter duas reservas não canceladas na mesma data (`409`). |
 | 6 | Reservas do mesmo usuário | O usuário não pode ter duas reservas não canceladas na mesma data (`409`). Pode ter reservas em datas diferentes, inclusive na mesma mesa. |
 | 7 | Dias consecutivos | Períodos consecutivos são permitidos (dois dias seguidos na mesma mesa ou pelo usuário). |
-| 8 | Cancelamento | O dono pode cancelar a qualquer momento, mesmo depois do início do dia reservado. Cancelamento libera a mesa. |
-| 9 | Solicitante | Vem do contexto autenticado (token). Não é campo editável do request. |
-| 10 | Autenticação | Login local com e-mail e senha (hash BCrypt). Token JWT em `Authorization: Bearer`. |
+| 8 | Cancelamento | O beneficiário pode cancelar suas reservas diárias independentemente de quem as criou, inclusive um administrador, ou de ausência de autor em dados legados. Administradores podem cancelar qualquer reserva, inclusive de beneficiário inativo. A API permite cancelar a qualquer momento, inclusive após o dia reservado. Altera somente a reserva e libera a disponibilidade daquela data; preserva autoria, tipo, ativação, ocupante textual e responsável fixo da mesa. |
+| 9 | Solicitante | Por padrão vem do contexto autenticado. Administradores podem escolher um usuário ativo pela busca de nome/e-mail; usuários comuns não podem escolher terceiros. |
+| 10 | Autenticação | Login local ou SSO Microsoft quando habilitado. A API recebe o JWT de Mesas em `Authorization: Bearer`. |
 | 11 | Estados da reserva | Novas reservas são `CONFIRMADA`. `PENDENTE` permanece compatível com dados legados; `CANCELADA` libera a data. |
 | 12 | Confirmação | Após revisar, o usuário envia um único POST. A API responde `201` somente após commit da reserva `CONFIRMADA`. |
 | 13 | Mesas fixas | Tipo `FIXA` não aparece em `/api/mesas/disponiveis` e gera `409` na tentativa de reserva. |
+| 14 | Solicitante com mesa vinculada | Usuário vinculado por `mesas.responsavel_id` não pode criar reservas, inclusive com mesa inativa ou tipo legado inconsistente. O bloqueio considera o beneficiário escolhido pelo administrador e identifica a mesa no erro. |
+| 15 | Uma mesa por responsável | Atribuir ou trocar responsável exige que o usuário não esteja vinculado a outra mesa. Um vínculo existente continua contando mesmo se a mesa estiver inativa. Não há transferência automática; desfixar ou trocar o responsável libera o usuário anterior. |
+| 16 | Ativar antes de fixar | Mesa inativa não pode ser fixada nem receber atribuição/troca de responsável (`409`). A alteração direta de tipo para `FIXA` também exige mesa ativa. O administrador deve ativar primeiro; a recusa preserva tipo, ativação e vínculo anterior. |
+| 17 | Remover vínculo antes de inativar | Inativação retorna `409` enquanto houver `responsavel_id`, mesmo com usuário inativo ou tipo legado inconsistente. O responsável não é removido automaticamente. Após desfixar/remover explicitamente o vínculo, a inativação é permitida e preserva o tipo da mesa. |
+| 18 | Preservar reservas em alterações administrativas | Reservas `PENDENTE`/`CONFIRMADA` de hoje em diante impedem fixação, nova atribuição/troca de responsável e inativação da mesa. O usuário de destino também não pode ter reservas não canceladas de hoje em diante. Retorna `409`, sem cancelar, transferir ou alterar reservas existentes. Passadas e canceladas não impedem a alteração. |
+
+A verificação usa o ID do responsável, não o texto de `ocupante`. Desfixar a mesa
+remove esse impedimento; as demais validações continuam aplicáveis. Reservas já
+existentes não são alteradas por esse bloqueio. O backend retorna `409` com
+`code: USUARIO_COM_MESA_FIXA`, `mesa: { id, codigo }` e `detail` específico para
+o próprio usuário ou o administrador que reserva para terceiro. Lista e mapa
+apresentam o detalhe sem convertê-lo em conflito de reserva diária duplicada.
+Exceção às regras 6 e 14: ADMIN autenticado reservando para si pode manter
+várias reservas na mesma data, inclusive tendo mesa fixa. Vale com solicitante
+omitido ou com seu próprio ID explícito. Para terceiros, inclusive outro ADMIN,
+as duas restrições permanecem. Mesa ocupada, fixa ou inativa continua impedida;
+data, autorização e idempotência não mudam.
+Minhas reservas identifica atribuições exclusivamente pelo ID do responsável,
+inclusive vínculos legados inconsistentes que precisam de revisão administrativa.
+Nome em `ocupante` não estabelece vínculo. A regularização exige conferência
+do cadastro pelo e-mail e seleção do ID correto, sem associação automática por nome.
+Ver [regularização de vínculos](regularizacao-vinculos-mesas.md).
 
 ## Regra de sobreposição: adaptação de `[início, fim)`
 
@@ -66,6 +86,7 @@ A reserva ocupa exclusivamente sua data. No dia seguinte a mesa está disponíve
 - Datas de reserva são enviadas e retornadas como **data local sem offset**, no formato ISO `yyyy-MM-dd` (ex.: `2026-10-28`).
 - Campos de data/hora (criação, confirmação, cancelamento) usam data/hora local sem offset, no formato ISO `yyyy-MM-dd'T'HH:mm:ss` (ex.: `2026-10-23T14:30:00`).
 - Regras de "hoje", janela de 15 dias e dia útil são avaliadas no fuso `America/Sao_Paulo`, nunca no fuso do servidor nem no do cliente.
+- No frontend, gestão, lista, mapa e Minhas reservas compartilham a referência de dia de São Paulo. Reservas de hoje permanecem atuais até a meia-noite nesse fuso. A referência é atualizada na virada, ao retornar à aba e antes das operações, sem trocar a data consultada nem limpar filtros. Uma data escolhida que ficou no passado é invalidada; a interface não escolhe outro dia automaticamente. Isso não altera as permissões ou prazos de cancelamento da API.
 - O contrato não usa offset (`-03:00`) para manter o payload simples e porque o fuso é fixo e único.
 
 ## Decisões pendências de negócio
@@ -85,25 +106,42 @@ Registradas para validação com o negócio. **Nenhuma restrição foi inventada
 
 `ReservaService.criar` usa uma transação `READ_COMMITTED`, bloqueando primeiro a linha do usuário e depois a linha da mesa (`PESSIMISTIC_WRITE` / `SELECT ... FOR UPDATE`). A mesa já existe mesmo quando não há reservas; o bloqueio protege a primeira inserção. Após esperar, as consultas de mesa/data e usuário/data enxergam o commit anterior. Canceladas são ignoradas pelo status. Todos os caminhos futuros de escrita devem respeitar essa ordem de locks e revalidar conflitos dentro da transação. Falhas desfazem a escrita e liberam os locks.
 
-## Gerenciamento administrativo de mesas (#37)
+Fixação, troca, desfixação e alteração direta de tipo usam `READ_COMMITTED`.
+Os responsáveis anterior e novo são bloqueados por ID crescente, sem duplicatas,
+antes da mesa. O responsável anterior é consultado como ID escalar para não carregar
+uma entidade Mesa obsoleta no contexto JPA. Após os locks, o vínculo é conferido
+novamente: se mudou durante a espera, a operação retorna `409` para atualização
+e nova tentativa, sem adquirir mais usuários depois da mesa nem sobrescrever o vínculo.
+A consulta de unicidade exclui a própria mesa; manter o mesmo responsável ativo
+continua sendo uma operação sem nova atribuição. A restrição única de `responsavel_id`
+complementa a validação, inclusive para gravações diretas no banco.
 
-- Apenas `ADMIN` consulta usuários ativos e altera mesas. A listagem de usuários retorna somente ID, nome e e-mail, ordenados por nome e ID.
-- Cada mesa tem no máximo um responsável, e cada usuário pode ter no máximo uma mesa fixa.
-- Atribuição e troca exigem usuário ativo e mesa ativa, revalidados sob lock. Mesas fixas legadas sem responsável permanecem não atribuídas até regularização explícita.
-- Fixação ou troca não podem afetar mesa nem novo responsável com reservas `PENDENTE`/`CONFIRMADA` de hoje em diante, em São Paulo (`409`). Reservas passadas/canceladas não impedem a atribuição.
-- Qualquer vínculo fixo impede novas reservas de mesas compartilhadas (`409`), inclusive para perfil `ADMIN`. Após desfixação ou troca, o antigo responsável pode reservar conforme as demais regras.
-- Mesa atribuída não pode ser inativada, mesmo com responsável inativo. É necessário desfixar primeiro. Inativação também é recusada se houver reserva bloqueante da mesa de hoje em diante.
-- Desfixar remove o vínculo e muda o tipo para `LIVRE`, sem mudar `ativa`. Ativar/inativar só muda `ativa`; ativar não cria vínculo ou reserva.
-- Cancelar reserva altera apenas a reserva e seu timestamp. Nunca reativa, desfixa nem troca responsável da mesa.
-- O vínculo no banco é opcional e único por usuário. Uma restrição impede responsável em mesa inativa ou `LIVRE`, preservando a compatibilidade com fixas legadas sem vínculo.
-- Atribuição e desfixação bloqueiam usuários envolvidos em ordem crescente de ID e depois a mesa. Se o responsável mudou enquanto a operação esperava, retornam `409` para atualização e nova tentativa. A reserva comum bloqueia o mesmo usuário antes de verificar sua atribuição. Ativação bloqueia a mesa e não adquire locks de usuários.
-- O contrato autenticado `/api/mesas/minha-fixa` permite consultar somente a própria atribuição; os dados dos responsáveis não são expostos no catálogo comum.
+Ativação/inativação usa `READ_COMMITTED` e bloqueia a linha da mesa antes de avaliar
+o vínculo e gravar `ativa`. Isso coordena a operação com fixação e troca de
+responsável: em uma disputa entre atribuição e inativação, somente uma pode
+concluir, sem produzir mesa inativa com um responsável novo. Ativar uma mesa
+legada preserva seu tipo e responsável, inclusive quando o usuário está inativo.
 
-Nenhuma operação administrativa cria, transfere ou cancela reservas automaticamente.
+Após esperar pelos locks, as consultas de reservas usam o dia atual do relógio da
+aplicação em `America/Sao_Paulo`, sem limitar a pesquisa à janela de 15 dias da criação.
+Se a reserva concluir primeiro, a alteração administrativa incompatível retorna `409`.
+Se a alteração concluir primeiro, a criação revalida mesa ativa/livre e vínculo fixo
+do solicitante antes de confirmar. As reservas anteriores são sempre preservadas.
+
+O cancelamento usa transação `READ_COMMITTED`, bloqueando primeiro o beneficiário
+da reserva e depois a mesa, inclusive quando solicitado por um administrador.
+O ID do beneficiário é consultado como escalar; a reserva é lida após o lock do
+usuário, que serializa cancelamentos pelo dono ou por administradores, e a
+autoria/estado são validados antes de salvar.
+Somente `status` e `canceladaEm` da reserva são alterados; o timestamp usa o relógio
+da aplicação em São Paulo. O commit ocorre antes do `200` sem corpo. Repetir o
+cancelamento retorna `409`, sem regravar o timestamp; reserva alheia retorna `403`.
+Falha na transação desfaz o cancelamento e libera os locks. Criação e operações
+administrativas aguardam o lock da mesa para revalidar disponibilidade/reservas.
 
 ## Fora do escopo do MVP
 
-Microsoft Graph, Outlook, SSO/Entra ID e provedores de IA ficam fora desta entrega (decisão aprovada). Não há integração externa obrigatória.
+Microsoft Graph, Outlook e provedores de IA ficam fora do fluxo de reservas. O Entra ID é usado exclusivamente para identidade. Consulte a [arquitetura](arquitetura.md) para o comportamento atual e o primeiro acesso aprovado.
 
 ## Artefatos relacionados
 

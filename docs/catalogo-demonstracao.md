@@ -49,6 +49,14 @@ Reservas são de **dia inteiro**. A planta combina `GET /api/mesas` com `GET /ap
 
 `ReservaService.criar` revalida mesa, usuário, data e conflitos sob locks, em uma única transação. O frontend apenas apresenta a disponibilidade consultada; a confirmação é a autoridade final. Uma reserva de D não ocupa D+1, sem necessidade de alterar seu status à meia-noite.
 
+O backend também oferece `GET /api/mesas/com-ocupacao?data=yyyy-MM-dd`, autenticado,
+com o catálogo completo, `ocupada` e `ocupanteNaData: { id, nome, email }`. O ocupante
+vem do usuário da reserva `PENDENTE`/`CONFIRMADA` naquela data; sem reserva válida,
+o campo é `null`. O cancelamento remove essa ocupação da consulta, preservando o
+histórico. O texto cadastral `ocupante` e o vínculo fixo `responsavel` permanecem
+independentes da reserva diária. Esta etapa disponibiliza o contrato no backend;
+a exibição de `ocupanteNaData` nas telas ainda precisa ser integrada no frontend.
+
 ## Consumidor Angular
 
 `MapaPage`, na rota protegida `/mapa`, permite escolher o dia e hospeda o componente abaixo. `AgendamentoPage`, em `/agendamento`, apresenta a lista de mesas disponíveis e o resumo da reserva. As duas telas compartilham `ReservaDiaria`, usam o mesmo POST e preservam a data ao navegar entre lista e planta:
@@ -61,7 +69,7 @@ Reservas são de **dia inteiro**. A planta combina `GET /api/mesas` com `GET /ap
 
 O login fica em `/login`, com sessão compartilhada por `AuthService`. O token é mantido em `localStorage`; os guards recuperam a identidade real em `GET /api/auth/perfil` antes de abrir as rotas protegidas após recarregar. Sair ou receber `401` limpa o token e volta ao login. A barra de navegação e a página preparatória `/minhas-reservas` da develop foram preservadas.
 
-Após selecionar uma mesa disponível, o usuário revisa mesa, dia inteiro e solicitante e envia `POST /api/reservas` com `mesaId` e `data`. O botão e a data ficam bloqueados durante o envio. A API deriva a autoria do token. Sucesso só é exibido após a resposta de confirmação, com identificação da reserva.
+Após selecionar uma mesa disponível, o usuário revisa mesa, dia inteiro e solicitante e envia `POST /api/reservas` com `mesaId` e `data`. Administradores podem pesquisar usuários ativos por nome ou e-mail e informar `solicitanteId`; usuários comuns sempre reservam para si. O botão e a data ficam bloqueados durante o envio. Sucesso só é exibido após a resposta de confirmação, com identificação da reserva.
 
 Em `409`, a seleção é limpa e a disponibilidade é atualizada; `400` mostra a validação e `401` exige novo login. Falhas de rede/servidor não exibem sucesso e provocam nova consulta. O catálogo e os estados de ocupação vêm exclusivamente da API, sem fallback fictício.
 
@@ -82,6 +90,4 @@ estilizados com CSS; não são imagens sobrepostas. A apresentação usa os comp
 standalone, os tokens e a fonte Nunito do Portal, seguindo `agendamento-salas`.
 Cabeçalho e legenda se adaptam à tela sem acompanhar a escala do desenho. A pasta
 de imagens exportadas do Figma foi removida; apenas o logo do Portal permanece como PNG.
-Cada mesa usa o código recebido no canto superior esquerdo, estado ao centro e
-marcador no canto direito. Livre tem borda verde, fixa tem fundo cinza, inativa usa
-borda tracejada e seleção tem borda laranja com confirmação visual. Verde representa disponibilidade na data consultada. Mesas ocupadas têm estado próprio em laranja. Nenhum nome ou reserva do SVG é incorporado ao produto.
+Cada mesa usa o código recebido no canto superior esquerdo e estado "Livre" ao centro somente quando disponível; outras condições não exibem descrição sobre a mesa. O marcador fica no canto direito. Livre tem borda verde, fixa tem fundo cinza, inativa usa borda tracejada e seleção tem borda laranja com confirmação visual. Verde representa disponibilidade na data consultada. Mesas reservadas usam lilás claro. Nenhum nome ou reserva do SVG é incorporado ao produto.

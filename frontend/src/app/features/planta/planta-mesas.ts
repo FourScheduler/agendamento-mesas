@@ -8,31 +8,42 @@ import {
   signal,
   afterNextRender,
   DestroyRef,
+  Injector,
   ElementRef,
   viewChild,
   HostListener,
 } from "@angular/core";
 import { HttpErrorResponse } from "@angular/common/http";
+import { DOCUMENT, NgTemplateOutlet } from "@angular/common";
 import { Mesa } from "../mesas/mesa";
+import { AuthService } from "../../core/auth/auth.service";
 import { MesaService } from "../mesas/mesa.service";
 import { forkJoin, of } from 'rxjs';
 import {
-  PLANTA_TAMBORE,
+  PLANTA_TAMBORE_EXIBICAO,
   TAMANHO_MESA,
   TAMANHO_MESA_LEGADO,
+  agruparFileiras,
+  contornosBancadas,
 } from "./planta-layout";
 
 @Component({
   selector: "app-planta-mesas",
   standalone: true,
+  imports: [NgTemplateOutlet],
   templateUrl: "./planta-mesas.html",
-  styleUrl: "./planta-mesas.css",
+  styleUrls: ["./planta-mesas.css", "./planta-mesas-legado.css"],
 })
 export class PlantaMesas {
+  private readonly auth = inject(AuthService);
   readonly data = input('');
   readonly atualizacao = input(0);
   readonly mesaInicialId = input<number | null>(null);
-  readonly mesaSelecionada = output<Mesa>();
+  readonly mesaSelecionadaId = input<number | null>(null);
+  readonly mesaSelecionada = output<{ readonly mesa: Mesa; readonly disponivel: boolean }>();
+  readonly mesaInicialSelecionada = output<Mesa>();
+  readonly mesasCarregadas = output<readonly Mesa[]>();
+  readonly mesasDisponiveisCarregadas = output<ReadonlySet<number> | null>();
   readonly disponibilidadeConsultada = output<string>();
   readonly mesaInicialInvalidada = output<void>();
   readonly mesas = signal<readonly Mesa[]>([]);
@@ -41,11 +52,23 @@ export class PlantaMesas {
   readonly erro = signal("");
   readonly selecionada = signal<number | null>(null);
   readonly mostrarNomes = signal(false);
-  readonly layoutTambore = PLANTA_TAMBORE;
+  readonly mostrarDataMapa = signal(false);
+  readonly zoom = signal(1);
+  readonly mapaAmpliado = signal(false);
+  readonly zoomMapaAmpliado = signal(1);
+  readonly relevo = true;
+  readonly layoutTambore = PLANTA_TAMBORE_EXIBICAO;
   private readonly larguraViewport = signal(0);
   private readonly viewport =
     viewChild.required<ElementRef<HTMLElement>>("viewport");
+  private readonly modalMapa =
+    viewChild.required<ElementRef<HTMLElement>>("modalMapa");
+  private readonly botaoAmpliarMapa =
+    viewChild.required<ElementRef<HTMLButtonElement>>("botaoAmpliarMapa");
+  private readonly botaoFecharMapa =
+    viewChild<ElementRef<HTMLButtonElement>>("botaoFecharMapa");
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
 
   /** Mesas disponíveis para navegação por teclado (ordenadas por planta, y, x) */
   private readonly mesasNavegaveis = computed(() =>
@@ -84,21 +107,24 @@ export class PlantaMesas {
           );
         const tamanhoMesa = legado ? TAMANHO_MESA_LEGADO : TAMANHO_MESA;
         const exibirEstruturas = tambore && !legado;
+        const posicoes = agruparFileiras(mesas, tamanhoMesa, exibirEstruturas);
         return {
           nome,
           mesas,
           tambore: exibirEstruturas,
           legado,
           tamanhoMesa,
+          posicoes,
+          bancadas: contornosBancadas(posicoes, tamanhoMesa),
           largura: Math.max(
-            exibirEstruturas ? PLANTA_TAMBORE.largura : 0,
+            exibirEstruturas ? this.layoutTambore.largura : 0,
             ...mesas.map(
-              (m) => m.referenciaVisual.x + tamanhoMesa.largura + 24,
+              (m) => posicoes.get(m.id)!.x + tamanhoMesa.largura + 24,
             ),
           ),
           altura: Math.max(
-            exibirEstruturas ? PLANTA_TAMBORE.altura : 0,
-            ...mesas.map((m) => m.referenciaVisual.y + tamanhoMesa.altura + 24),
+            exibirEstruturas ? this.layoutTambore.altura : 0,
+            ...mesas.map((m) => posicoes.get(m.id)!.y + tamanhoMesa.altura + 24),
           ),
         };
       },
@@ -107,22 +133,153 @@ export class PlantaMesas {
   readonly larguraDesenho = computed(() =>
     Math.max(1000, ...this.plantas().map((planta) => planta.largura)),
   );
-  // Escala todo o desenho junto; cabeçalho e legenda mantêm a fonte do Portal.
-  readonly escala = computed(() =>
-    Math.min(1, Math.max(1000, this.larguraViewport()) / this.larguraDesenho()),
+  readonly alturaDesenho = computed(() =>
+    this.plantas().reduce(
+      (altura, planta) => altura + planta.altura + (this.plantas().length > 1 ? 50 : 0),
+      0,
+    ),
   );
+  // Escala todo o desenho junto; cabeçalho e legenda mantêm a fonte do Portal.
+  readonly escala = computed(() => {
+    if (this.mapaAmpliado() && this.alturaDesenho() > 0) {
+      const larguraDisponivel = this.larguraViewport();
+      const alturaDisponivel = this.alturaViewport();
+      if (larguraDisponivel > 0 && alturaDisponivel > 0) {
+        return this.zoomMapaAmpliado() * 2.6 * Math.min(
+          larguraDisponivel / (this.larguraDesenho() + 132),
+          alturaDisponivel / (this.alturaDesenho() + 132),
+        );
+      }
+    }
+
+    return Math.min(1, Math.max(1000, this.larguraViewport()) / this.larguraDesenho()) * 0.72 * this.zoom();
+  });
+  private arraste: { x: number; y: number; left: number; top: number; pointerId: number } | null = null;
+  readonly arrastando = signal(false);
+
+  private readonly alturaViewport = signal(0);
+
+  ajustarZoom(delta: number) {
+    this.zoom.update(valor => Math.max(0.5, Math.min(1.5, Math.round((valor + delta) * 10) / 10)));
+  }
+
+  centralizarMapa() {
+    this.zoom.set(1);
+    this.viewport().nativeElement.scrollTo({ left: 0, top: 0 });
+  }
+
+  ampliarMapa() {
+    this.zoomMapaAmpliado.set(1);
+    this.mostrarDataMapa.set(false);
+    this.mapaAmpliado.set(true);
+    afterNextRender(() => this.botaoFecharMapa()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  ajustarZoomMapaAmpliado(delta: number) {
+    this.zoomMapaAmpliado.update(valor =>
+      Math.max(0.5, Math.min(2.5, Math.round((valor + delta) * 10) / 10)),
+    );
+  }
+
+  restaurarZoomMapaAmpliado() {
+    this.zoomMapaAmpliado.set(1);
+    this.viewport().nativeElement.scrollTo({ left: 0, top: 0 });
+  }
+
+  alternarDataMapa() {
+    this.mostrarDataMapa.update(visible => !visible);
+  }
+
+  fecharMapaAmpliado() {
+    if (!this.mapaAmpliado()) return;
+    this.mapaAmpliado.set(false);
+    afterNextRender(() => this.botaoAmpliarMapa().nativeElement.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  onMapaModalKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      this.fecharMapaAmpliado();
+      return;
+    }
+
+    if (event.key !== "Tab") return;
+    const modal = this.modalMapa().nativeElement;
+    const elementosFocaveis = modal.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    if (elementosFocaveis.length === 0) {
+      event.preventDefault();
+      return;
+    }
+
+    const primeiro = elementosFocaveis[0];
+    const ultimo = elementosFocaveis[elementosFocaveis.length - 1];
+    if (event.shiftKey && (document.activeElement === primeiro || !modal.contains(document.activeElement))) {
+      event.preventDefault();
+      ultimo.focus();
+    } else if (!event.shiftKey && (document.activeElement === ultimo || !modal.contains(document.activeElement))) {
+      event.preventDefault();
+      primeiro.focus();
+    }
+  }
+
+  fecharMapaAoClicarFora(event: MouseEvent) {
+    if (event.target === event.currentTarget) this.fecharMapaAmpliado();
+  }
+
+  iniciarArraste(event: PointerEvent) {
+    if (event.pointerType === 'touch' || this.arraste || event.button !== 0 || !(event.target instanceof HTMLElement)
+      || event.target.closest('button')) return;
+    const viewport = this.viewport().nativeElement;
+    this.arraste = { x: event.clientX, y: event.clientY, left: viewport.scrollLeft,
+      top: viewport.scrollTop, pointerId: event.pointerId };
+    viewport.setPointerCapture(event.pointerId);
+    this.arrastando.set(true);
+  }
+
+  moverMapa(event: PointerEvent) {
+    if (!this.arraste || event.pointerId !== this.arraste.pointerId) return;
+    const viewport = this.viewport().nativeElement;
+    viewport.scrollLeft = this.arraste.left - (event.clientX - this.arraste.x);
+    viewport.scrollTop = this.arraste.top - (event.clientY - this.arraste.y);
+  }
+
+  finalizarArraste(event: PointerEvent) {
+    if (event.pointerId !== this.arraste?.pointerId) return;
+    const viewport = this.viewport().nativeElement;
+    if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+    this.arraste = null;
+    this.arrastando.set(false);
+  }
   private readonly catalogo = inject(MesaService);
+  private readonly documento = inject(DOCUMENT);
+  private mesaComTooltip: HTMLElement | null = null;
+  private centralizacaoInicialPendente = true;
 
   constructor() {
+    const fecharAoRolar = () => this.ocultarTooltip();
+    this.documento.addEventListener('scroll', fecharAoRolar, true);
+    this.documento.addEventListener('wheel', fecharAoRolar, { capture: true, passive: true });
+    this.destroyRef.onDestroy(() => {
+      this.documento.removeEventListener('scroll', fecharAoRolar, true);
+      this.documento.removeEventListener('wheel', fecharAoRolar, true);
+    });
+    effect(() => this.selecionada.set(this.mesaSelecionadaId()));
     afterNextRender(() => {
       const elemento = this.viewport().nativeElement;
-      const ajustar = (largura: number) => {
+      const ajustar = (largura: number, altura: number) => {
         if (largura > 0) this.larguraViewport.set(largura);
+        if (altura > 0) this.alturaViewport.set(altura);
       };
-      ajustar(elemento.clientWidth);
+      ajustar(elemento.clientWidth, elemento.clientHeight);
       if (typeof ResizeObserver !== "undefined") {
         const observador = new ResizeObserver(([entrada]) =>
-          ajustar(entrada.contentRect.width),
+          ajustar(entrada.contentRect.width, entrada.contentRect.height),
         );
         observador.observe(elemento);
         this.destroyRef.onDestroy(() => observador.disconnect());
@@ -133,24 +290,41 @@ export class PlantaMesas {
       this.atualizacao();
       this.mesas.set([]);
       this.disponiveis.set(null);
+      this.mesasDisponiveisCarregadas.emit(null);
       this.selecionada.set(null);
       this.erro.set("");
       this.carregando.set(false);
       this.carregando.set(true);
       const consulta = forkJoin({
-        mesas: this.catalogo.listar(),
+        mesas: data ? this.catalogo.listarComOcupacao(data) : this.catalogo.listar(),
         disponiveis: data ? this.catalogo.listarDisponiveis(data) : of(null),
       }).subscribe({
         next: ({ mesas, disponiveis }) => {
           this.mesas.set(mesas);
+          this.mesasCarregadas.emit(mesas);
           this.disponiveis.set(disponiveis ? new Set(disponiveis.map(m => m.id)) : null);
+          this.mesasDisponiveisCarregadas.emit(this.disponiveis());
           this.carregando.set(false);
           if (data) {
             this.disponibilidadeConsultada.emit(data);
             const mesaInicialId = this.mesaInicialId();
+            if (mesaInicialId === null && this.centralizacaoInicialPendente) {
+              const minhaMesa = mesas.find(mesa => this.suaReserva(mesa));
+              if (minhaMesa) {
+                afterNextRender(() => this.centralizarMesa(minhaMesa.id), { injector: this.injector });
+              }
+            }
+            this.centralizacaoInicialPendente = false;
             if (mesaInicialId !== null) {
               const mesaInicial = mesas.find(mesa => mesa.id === mesaInicialId);
-              if (mesaInicial && this.estaDisponivel(mesaInicial)) this.selecionar(mesaInicial);
+              if (mesaInicial && this.estaDisponivel(mesaInicial)) {
+                this.selecionada.set(mesaInicial.id);
+                this.mesaInicialSelecionada.emit(mesaInicial);
+                afterNextRender(() => {
+                  if (this.selecionada() !== mesaInicial.id) return;
+                  this.centralizarMesa(mesaInicial.id);
+                }, { injector: this.injector });
+              }
               else this.mesaInicialInvalidada.emit();
             }
           }
@@ -170,9 +344,9 @@ export class PlantaMesas {
   }
 
   selecionar(mesa: Mesa) {
-    if (this.carregando() || !this.estaDisponivel(mesa)) return;
+    if (this.carregando()) return;
     this.selecionada.set(mesa.id);
-    this.mesaSelecionada.emit(mesa);
+    this.mesaSelecionada.emit({ mesa, disponivel: this.estaDisponivel(mesa) });
   }
 
   estaDisponivel(mesa: Mesa): boolean {
@@ -183,6 +357,68 @@ export class PlantaMesas {
   estaOcupada(mesa: Mesa): boolean {
     return mesa.ativa && mesa.tipo === 'LIVRE' && !!this.data()
       && this.disponiveis() !== null && !this.disponiveis()!.has(mesa.id);
+  }
+
+  nomeOcupante(mesa: Mesa): string | null {
+    return mesa.ocupanteNaData?.nome || mesa.responsavel?.nome || mesa.ocupante || null;
+  }
+
+  suaReserva(mesa: Mesa): boolean {
+    const usuarioId = this.auth.usuario()?.id;
+    return usuarioId != null && mesa.ativa && (
+      (this.estaOcupada(mesa) && mesa.ocupanteNaData?.id === usuarioId)
+      || (mesa.tipo === 'FIXA' && mesa.responsavel?.id === usuarioId)
+    );
+  }
+
+  private centralizarMesa(id: number) {
+    const viewport = this.viewport().nativeElement;
+    const mesa = viewport.querySelector<HTMLElement>(`button.mesa[data-mesa-id="${id}"]`);
+    if (!mesa) return;
+    const area = viewport.getBoundingClientRect();
+    const alvo = mesa.getBoundingClientRect();
+    viewport.scrollTo({
+      left: viewport.scrollLeft + alvo.left - area.left - viewport.clientLeft
+        - (viewport.clientWidth - alvo.width) / 2,
+      top: viewport.scrollTop + alvo.top - area.top - viewport.clientTop
+        - (viewport.clientHeight - alvo.height) / 2,
+      behavior: 'instant',
+    });
+  }
+
+  abrirTooltip(event: Event) {
+    const mesa = event.currentTarget as HTMLButtonElement;
+    const tooltip = mesa.querySelector<HTMLElement>('.mesa-tooltip');
+    if (!tooltip || mesa.disabled) return;
+    this.ocultarTooltip();
+    const rect = mesa.getBoundingClientRect();
+    tooltip.style.zoom = String(1 / this.escala());
+    tooltip.style.width = `${rect.width}px`;
+    tooltip.style.maxHeight = `${rect.height}px`;
+    tooltip.showPopover();
+    mesa.classList.add('mesa--tooltip');
+    this.mesaComTooltip = mesa;
+    tooltip.style.left = `${rect.left}px`;
+    tooltip.style.top = `${rect.top + (rect.height - tooltip.offsetHeight) / 2}px`;
+  }
+
+  abrirTooltipNoTeclado(event: Event) {
+    if ((event.currentTarget as HTMLElement).matches(':focus-visible')) {
+      this.abrirTooltip(event);
+    }
+  }
+
+  fecharTooltip(event: Event) {
+    const mesa = event.currentTarget as HTMLElement;
+    if (this.mesaComTooltip === mesa) this.ocultarTooltip();
+  }
+
+  private ocultarTooltip() {
+    const mesa = this.mesaComTooltip;
+    if (!mesa) return;
+    mesa.querySelector<HTMLElement>('.mesa-tooltip')?.hidePopover();
+    mesa.classList.remove('mesa--tooltip');
+    this.mesaComTooltip = null;
   }
 
   alternarNomes() {
@@ -211,7 +447,7 @@ export class PlantaMesas {
     // Scroll para trazer a mesa focada para a vista
     const mesa = navegaveis[idx];
     const el = this.viewport()?.nativeElement.querySelector(
-      `button.mesa[style*="left: ${mesa.referenciaVisual.x}px"][style*="top: ${mesa.referenciaVisual.y}px"]`
+      `button.mesa[data-mesa-id="${mesa.id}"]`
     ) as HTMLElement;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }
@@ -248,8 +484,12 @@ export class PlantaMesas {
         break;
       case 'Enter':
       case ' ':
-        // Só seleciona se estiver sobre uma mesa ou viewport com foco válido
-        if (isMesa || this.focoIndex() >= 0) {
+        if (isMesa) {
+          event.preventDefault();
+          const mesaId = Number(target.dataset['mesaId']);
+          const mesa = this.mesas().find(item => item.id === mesaId);
+          if (mesa) this.selecionar(mesa);
+        } else if (this.focoIndex() >= 0) {
           event.preventDefault();
           this.selecionarFocada();
         }
