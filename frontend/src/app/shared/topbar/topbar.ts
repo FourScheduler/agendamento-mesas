@@ -45,7 +45,17 @@ export class Topbar {
 
   readonly ehAdmin = computed(() => this.perfil() === 'ADMIN');
 
+  /** A barra some na tela de login, que tem identidade visual própria. */
+  readonly exibirBarra = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => !/^\/login(?:\/|[?#]|$)/.test(event.urlAfterRedirects)),
+    ),
+    { initialValue: !/^\/login(?:\/|[?#]|$)/.test(this.router.url) },
+  );
+
   readonly exibirLocalizacao = toSignal(
+
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       map(

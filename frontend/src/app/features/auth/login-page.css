@@ -1,135 +1,204 @@
 :host {
-  display: flex;
-  min-height: 100%;
-  background: var(--page-bg);
+  display: block;
 }
-.login-page {
+
+.login {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1;
-  min-width: 0;
-  gap: clamp(2rem, 7vw, 7rem);
-  padding: 3rem 1.5rem;
-  background: linear-gradient(135deg, #f7f8fa, #e5e7eb);
-}
-.apresentacao {
-  width: min(100%, 430px);
-  color: var(--navy);
-}
-.marca {
-  color: var(--orange-dark);
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-.apresentacao h1 {
-  margin: 1rem 0;
-  font-size: clamp(2rem, 3.5vw, 3rem);
-  line-height: 1.15;
-}
-.apresentacao > p:not(.marca) {
-  color: var(--muted);
-  line-height: 1.8;
-}
-.ilustracao {
-  display: block;
-  width: 220px;
-  max-width: 100%;
-  margin: 2rem auto 0;
-  color: var(--orange-dark);
-}
-.login {
-  width: min(100%, 440px);
-  flex-shrink: 0;
-  border-radius: 24px;
+  min-height: 100vh;
+
+  padding: 1.5rem;
   overflow: hidden;
-  box-shadow: 0 16px 48px rgb(34 34 57 / 8%);
-}
-.login .cartao__cabecalho {
-  padding: 2rem 2rem 0;
-  border: 0;
-}
-.login h2 {
-  margin: 0 0 0.5rem;
-  color: var(--navy);
-}
-.login .cartao__cabecalho p {
-  color: var(--muted);
-  line-height: 1.55;
-}
-.login__acoes {
-  display: grid;
-  gap: 1rem;
-  padding: 1.5rem 2rem 2rem;
-}
-.login .campo__entrada,
-.entrar {
-  border-radius: 12px;
-}
-form {
-  display: grid;
-  gap: 1rem;
-  padding-top: 1rem;
-}
-.entrar {
-  width: 100%;
-  justify-content: center;
-}
-.entrar-microsoft {
-  min-height: 48px;
-  border-color: var(--border);
-  background: var(--card-bg);
-  color: var(--navy);
-  font-weight: 800;
-  text-align: center;
-}
-.entrar-microsoft:hover:not([aria-disabled='true']) {
-  border-color: var(--gray-500);
-  background: var(--page-bg);
-}
-.entrar-microsoft[aria-disabled='true'] {
-  background: var(--card-bg);
-  opacity: 0.6;
-  cursor: default;
-}
-.microsoft-simbolo {
-  display: grid;
-  grid-template-columns: repeat(2, 8px);
-  grid-auto-rows: 8px;
-  gap: 2px;
-}
-.microsoft-simbolo span:nth-child(1) { background: #f25022; }
-.microsoft-simbolo span:nth-child(2) { background: #7fba00; }
-.microsoft-simbolo span:nth-child(3) { background: #00a4ef; }
-.microsoft-simbolo span:nth-child(4) { background: #ffb900; }
-.login__status {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-.login-local {
-  padding-top: 1rem;
-  border-top: 1px solid var(--border-soft);
-}
-.login-local summary {
-  width: fit-content;
-  color: var(--navy);
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-@media (max-width: 760px) {
-  .login-page {
-    flex-direction: column;
-    gap: 2rem;
-  }
-  .apresentacao { text-align: center; }
-  .ilustracao { display: none; }
+  background: #f3f5fb;
 }
 
-@media (max-width: 400px) {
-  .login .cartao__cabecalho,
-  .login__acoes {
-    padding-inline: 1.25rem;
+.login__arco {
+  position: absolute;
+  pointer-events: none;
+}
+.login__arco--topo {
+  top: 0;
+  left: 0;
+  width: 13rem;
+}
+.login__arco--base {
+  right: 0;
+  bottom: 0;
+  width: 15rem;
+}
+
+.login__forma {
+  position: absolute;
+  pointer-events: none;
+}
+
+.login__forma--esquerda {
+  left: -4rem;
+  bottom: 2.5rem;
+  width: 22rem;
+  height: 20rem;
+  border-radius: 40% 60% 55% 45%;
+  background: linear-gradient(135deg, #c9d2ec 0%, rgba(201, 210, 236, 0) 85%);
+  opacity: 0.7;
+}
+.login__forma--direita {
+  top: -6rem;
+  right: -5rem;
+  width: 28rem;
+  height: 28rem;
+  border-radius: 45%;
+  background: #e4e8f4;
+  transform: rotate(35deg);
+}
+
+.login__cartao {
+  position: relative;
+  width: 100%;
+  max-width: 32.5rem;
+  padding: 2.5rem 2.75rem;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgba(34, 34, 57, 0.1);
+  text-align: center;
+}
+
+.login__logo {
+  width: auto;
+  height: 4.5rem;
+}
+
+.login__titulo {
+  margin: 1.25rem 0 0.75rem;
+  color: var(--navy);
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.login__subtitulo {
+  max-width: 22rem;
+  margin: 0 auto 2rem;
+  color: #5d6485;
+  font-size: 1.125rem;
+}
+
+.login__microsoft,
+.login__email,
+.login__enviar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.login__microsoft,
+.login__enviar {
+  border: none;
+  background: #4f2fdc;
+  color: #fff;
+}
+.login__microsoft:hover,
+.login__enviar:hover:not(:disabled) {
+  background: #4125b8;
+}
+.login__microsoft[aria-disabled='true'],
+.login__enviar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login__email {
+  min-height: 3rem;
+  border: 1px solid #c9cfe6;
+  background: #fff;
+  color: var(--navy);
+  font-size: 1rem;
+}
+.login__email:hover {
+  background: #f3f5fb;
+}
+
+.login__microsoft:focus-visible,
+.login__email:focus-visible,
+.login__enviar:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+.login__divisor {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1.5rem 0;
+  color: var(--navy);
+  font-weight: 600;
+}
+.login__divisor::before,
+.login__divisor::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #d6dbec;
+}
+
+.login__form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  text-align: left;
+}
+.login__enviar {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+
+.login__aviso {
+  margin: 1rem 0 0;
+  color: #5d6485;
+  font-size: 0.875rem;
+}
+.login__aviso.campo__erro {
+  color: var(--error);
+
+}
+
+.login__nota {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin: 1.75rem 0 0;
+  color: #5d6485;
+  font-size: 0.9375rem;
+  text-align: left;
+}
+.login__nota svg {
+  flex: none;
+  color: #4a5278;
+}
+
+@media (max-width: 700px) {
+  .login__cartao {
+    padding: 2rem 1.5rem;
+  }
+  .login__titulo {
+    font-size: 1.75rem;
+  }
+  .login__subtitulo {
+    font-size: 1rem;
+  }
+  .login__arco--topo,
+  .login__arco--base {
+    width: 8rem;
   }
 }

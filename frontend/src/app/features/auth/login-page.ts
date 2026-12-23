@@ -24,7 +24,9 @@ export class LoginPage implements OnInit {
   email = '';
   senha = '';
   readonly urlMicrosoft = `${environment.apiUrl}/auth/sso/autorizar/microsoft`;
+  readonly mostrarEmail = signal(false);
   readonly entrando = signal(false);
+
   readonly conectandoMicrosoft = signal(false);
   readonly erro = signal(this.route.snapshot.queryParamMap.get('sessao') === 'expirada'
     ? 'Sua sessão expirou. Entre novamente.' : '');
@@ -50,7 +52,12 @@ export class LoginPage implements OnInit {
     }
   }
 
+  alternarEmail(): void {
+    this.mostrarEmail.update(aberto => !aberto);
+  }
+
   prepararMicrosoft(evento: MouseEvent): void {
+
     if (this.entrando() || this.conectandoMicrosoft()) {
       evento.preventDefault();
       return;

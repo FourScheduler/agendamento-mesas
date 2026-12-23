@@ -92,7 +92,31 @@ describe('Login separado do mapa', () => {
     });
   });
 
+  it('exibe o cartão de login com título, divisor e nota corporativa', () => {
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h1')?.textContent).toContain('Agendamento de Mesas');
+    expect(el.querySelector('.login__microsoft')?.textContent).toContain('Entrar com a Microsoft');
+    expect(el.querySelector('.login__divisor')?.textContent).toContain('ou');
+    expect(el.querySelector('.login__nota')?.textContent).toContain('contas corporativas');
+  });
+
+  it('revela o formulário de e-mail e senha só ao pedir', () => {
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#email')).toBeNull();
+
+    (el.querySelector('.login__email') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('#email')).not.toBeNull();
+    expect(el.querySelector('#senha')).not.toBeNull();
+    expect(el.querySelector('.login__email')?.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('explica a falta de vínculo e permite tentar de novo', async () => {
+
     TestBed.inject(ActivatedRoute).snapshot.queryParams = { microsoft: 'sucesso' };
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();
