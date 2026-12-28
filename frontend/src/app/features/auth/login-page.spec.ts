@@ -70,7 +70,8 @@ describe('Login separado do mapa', () => {
     const inicio = TestBed.createComponent(LoginPage);
     inicio.detectChanges();
     const link = inicio.nativeElement.querySelector('.entrar-microsoft') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('/api/auth/sso/autorizar/microsoft');
+    expect(link.getAttribute('href')).toBe('/oauth2/authorization/entra');
+
     link.addEventListener('click', evento => evento.preventDefault(), { once: true });
     link.click();
     inicio.destroy();
@@ -82,6 +83,8 @@ describe('Login separado do mapa', () => {
 
     const troca = http.expectOne({ url: '/api/auth/sso/sessao', method: 'POST' });
     expect(troca.request.headers.has('Authorization')).toBe(false);
+    expect(troca.request.withCredentials).toBe(true);
+
     const usuario = { id: 7, nome: 'Maria', email: 'maria@teste.com', perfil: 'ADMIN' };
     troca.flush({ token: 'token-microsoft', tipo: 'Bearer', usuario });
     await retorno.whenStable();
@@ -92,7 +95,16 @@ describe('Login separado do mapa', () => {
     });
   });
 
+  it.each(['cancelado', 'indisponivel', 'falha'])('exibe retorno Microsoft %s sem trocar a sessão', status => {
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = { microsoft: status };
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role=alert]')?.textContent).toBeTruthy();
+    http.expectNone('/api/auth/sso/sessao');
+  });
+
   it('exibe o cartão de login com título, divisor e nota corporativa', () => {
+
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;

@@ -63,7 +63,11 @@ class MicrosoftSsoTests {
         assertThat(location.getPath()).isEqualTo("/" + TENANT + "/oauth2/v2.0/authorize");
         var parametros = UriComponentsBuilder.fromUriString("?" + location.getQuery()).build().getQueryParams();
         assertThat(parametros.getFirst("redirect_uri")).isEqualTo("http://localhost:4201" + RETORNO);
+
+
+        assertThat(parametros.getFirst("client_id")).isEqualTo("4edb4f76-737e-46c4-a9b6-1b69eb4fec5f");
         assertThat(parametros.getFirst("response_type")).isEqualTo("code");
+
         assertThat(parametros.getFirst("code_challenge_method")).isEqualTo("S256");
         assertThat(parametros.getFirst("nonce")).isNotBlank();
         String estado = parametros.getFirst("state");

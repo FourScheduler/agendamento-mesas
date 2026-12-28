@@ -39,7 +39,7 @@ export class AuthService {
   }
 
   concluirLoginMicrosoft() {
-    return this.http.post<Sessao>(`${environment.apiUrl}/auth/sso/sessao`, {}).pipe(
+    return this.http.post<Sessao>(`${environment.apiUrl}/auth/sso/sessao`, {}, { withCredentials: true }).pipe(
       tap(sessao => this.salvarSessao(sessao)),
     );
   }

@@ -24,8 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class MicrosoftSsoController {
 
-    public static final String BASE_AUTORIZACAO = "/api/auth/sso/autorizar";
-    public static final String INICIO = BASE_AUTORIZACAO + "/microsoft";
+    public static final String REGISTRO = "entra";
+    public static final String BASE_AUTORIZACAO = "/oauth2/authorization";
+    public static final String INICIO = BASE_AUTORIZACAO + "/" + REGISTRO;
     public static final String RETORNO = "/api/auth/sso/retorno/microsoft";
     public static final String SESSAO = "/api/auth/sso/sessao";
 

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
-import { environment } from '../../../environments/environment';
+
 
 const RETORNO_MICROSOFT = 'agendamento_mesas_retorno_microsoft';
 
@@ -23,7 +23,8 @@ export class LoginPage implements OnInit {
 
   email = '';
   senha = '';
-  readonly urlMicrosoft = `${environment.apiUrl}/auth/sso/autorizar/microsoft`;
+  readonly urlMicrosoft = '/oauth2/authorization/entra';
+
   readonly mostrarEmail = signal(false);
   readonly entrando = signal(false);
 

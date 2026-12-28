@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot, Router, provideRouter } from '@angular/router';
+import { ActivatedRouteSnapshot, RouterStateSnapshot, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { AuthService } from './auth.service';
+
 import { AuthGuard } from './auth.guard';
 import { LoginGuard } from './login.guard';
 
@@ -18,16 +19,26 @@ describe('Sessão compartilhada e guards', () => {
   });
   afterEach(() => { localStorage.clear(); http.verify(); });
   const executar = (guard: typeof AuthGuard) => TestBed.runInInjectionContext(() =>
-    guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
+    guard({ queryParamMap: convertToParamMap({}) } as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
 
   it('redireciona visitante ao login e permite abrir a tela de login', async () => {
+
     expect((await executar(AuthGuard)).toString()).toBe('/login?retorno=agendamento');
     expect(await executar(LoginGuard)).toBe(true);
     http.expectNone('/api/auth/perfil');
   });
 
+  it('permite concluir o retorno Microsoft mesmo com token antigo no navegador', async () => {
+    localStorage.setItem('agendamento_mesas_token', 'token-antigo');
+    const route = { queryParamMap: { get: (chave: string) => chave === 'microsoft' ? 'sucesso' : null } } as ActivatedRouteSnapshot;
+    const resultado = TestBed.runInInjectionContext(() => LoginGuard(route, {} as RouterStateSnapshot));
+    expect(await resultado).toBe(true);
+    http.expectNone('/api/auth/perfil');
+  });
+
   it('restaura o perfil real uma única vez antes de liberar as telas protegidas', async () => {
     localStorage.setItem('agendamento_mesas_token', 'token');
+
     const auth = TestBed.inject(AuthService);
     expect(auth.usuario()).toBeNull();
     const protegida = executar(AuthGuard);
