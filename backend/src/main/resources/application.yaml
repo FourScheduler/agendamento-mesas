@@ -34,8 +34,8 @@ app:
     secret: ${JWT_SECRET:chave-desenvolvimento-agendamento-mesas-2026-00000000}
     expiracao-horas: ${JWT_EXPIRACAO_HORAS:8}
   microsoft:
-    enabled: ${MICROSOFT_SSO_ENABLED:false}
-    tenant-id: ${MICROSOFT_TENANT_ID:}
-    client-id: ${MICROSOFT_CLIENT_ID:}
-    client-secret: ${MICROSOFT_CLIENT_SECRET:}
-    redirect-uri: ${MICROSOFT_SSO_REDIRECT_URI:http://localhost:4201/api/auth/sso/retorno/microsoft}
+    enabled: ${MICROSOFT_SSO_ENABLED:${ENTRA_ENABLED:false}}
+    tenant-id: ${MICROSOFT_TENANT_ID:${ENTRA_TENANT_ID:}}
+    client-id: ${MICROSOFT_CLIENT_ID:${ENTRA_CLIENT_ID:}}
+    client-secret: ${MICROSOFT_CLIENT_SECRET:${ENTRA_CLIENT_SECRET:}}
+    redirect-uri: ${MICROSOFT_SSO_REDIRECT_URI:${ENTRA_REDIRECT_URI:http://localhost:4201/api/auth/sso/retorno/microsoft}}

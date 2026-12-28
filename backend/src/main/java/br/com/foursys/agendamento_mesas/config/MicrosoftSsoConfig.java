@@ -39,7 +39,7 @@ public class MicrosoftSsoConfig {
         String tenant = UUID.fromString(tenantId).toString();
         validarRedirectUri(redirectUri);
         String autoridade = "https://login.microsoftonline.com/" + tenant;
-        ClientRegistration microsoft = ClientRegistration.withRegistrationId("microsoft")
+        ClientRegistration microsoft = ClientRegistration.withRegistrationId(MicrosoftSsoController.REGISTRO)
             .clientId(UUID.fromString(clientId).toString())
             .clientSecret(clientSecret)
             .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
@@ -56,7 +56,8 @@ public class MicrosoftSsoConfig {
         return http
             .securityMatcher(MicrosoftSsoController.INICIO, MicrosoftSsoController.RETORNO)
             .authorizeHttpRequests(requisicoes -> requisicoes.anyRequest().permitAll())
-            .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+            .csrf(AbstractHttpConfigurer::disable)
             .requestCache(AbstractHttpConfigurer::disable)
             .headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)))
             .oauth2Login(login -> login

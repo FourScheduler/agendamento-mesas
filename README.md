@@ -73,7 +73,7 @@ Abra `http://localhost:4201`. A página inicial direciona ao login local e, apó
 
 O arquivo frontend/.npmrc usa o registro público e habilita a resolução padrão de peer dependencies somente neste projeto, sem alterar a configuração npm corporativa da máquina.
 
-O Angular encaminha `/api` para `http://localhost:8081` durante o desenvolvimento. Os ambientes usam `apiUrl: '/api'`. O backend deve estar em execução para autenticar e carregar o catálogo. O token é mantido em `localStorage`; ao recarregar, o frontend recupera o perfil real em `/api/auth/perfil`. Sair ou receber `401` encerra a sessão.
+O Angular encaminha `/api` e `/oauth2/authorization` para `http://localhost:8081` durante o desenvolvimento. Os ambientes usam `apiUrl: '/api'`. O backend deve estar em execução para autenticar e carregar o catálogo. O token é mantido em `localStorage`; ao recarregar, o frontend recupera o perfil real em `/api/auth/perfil`. Sair ou receber `401` encerra a sessão.
 
 ## Validação e CI
 
@@ -90,6 +90,17 @@ O workflow `.github/workflows/ci.yml` executa testes e empacotamento do backend 
 Para executar todos os testes do frontend, use `npm.cmd test -- --watch=false` dentro de `frontend/`. Os arquivos de teste rodam sequencialmente, conforme `vitest.config.ts`, para evitar sobrecarga de instâncias jsdom sem aumentar os limites de tempo dos testes.
 
 As portas 8081 e 4201 permitem executar este projeto junto do agendamento-salas, que utiliza 8080 e 4200.
+
+### Login com a Microsoft (Entra ID)
+
+Cadastre no aplicativo **Mesas** a Redirect URI do tipo **Web** `http://localhost:4201/api/auth/sso/retorno/microsoft`. Abra `http://localhost:4201/login` e clique em **Entrar com a Microsoft**. O Spring Security inicia code + PKCE em `GET /oauth2/authorization/entra`; após o retorno, a tela troca a sessão curta por um JWT da aplicação em `POST /api/auth/sso/sessao`. Use o mesmo host (`localhost`) durante todo o fluxo para manter o cookie.
+
+Em `backend/.env` (não versionado), configure `MICROSOFT_SSO_ENABLED=true`, `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID` do aplicativo **Mesas**, `MICROSOFT_CLIENT_SECRET` e `MICROSOFT_SSO_REDIRECT_URI=http://localhost:4201/api/auth/sso/retorno/microsoft`. O backend também aceita as chaves legadas `ENTRA_ENABLED`, `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` e `ENTRA_REDIRECT_URI` quando não houver a respectiva chave `MICROSOFT_*`. Reinicie o backend após editar o `.env` ou atualizar esta configuração. Sem a habilitação, o botão informa indisponibilidade.
+
+Hoje somente usuários ativos com `tid` e `oid` previamente vinculados no banco conseguem trocar a sessão; não há cadastro automático nem leitura de App Role nesta entrega.
+
+Em produção, encaminhe
+ `/oauth2/authorization/**` e `/api/auth/sso/**` para o backend no mesmo host do frontend e cadastre a Redirect URI HTTPS correspondente no aplicativo Mesas.
 
 ## Reservas diárias e testes MySQL
 

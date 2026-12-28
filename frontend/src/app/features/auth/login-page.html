@@ -1,73 +1,89 @@
-<main class="login-page">
-  <section class="apresentacao" aria-labelledby="titulo-apresentacao">
-    <p class="marca">FourScheduler</p>
-    <h1 id="titulo-apresentacao">Seu espaço para trabalhar melhor.</h1>
-    <p>Encontre sua mesa, consulte o mapa e acompanhe suas reservas em um só lugar.</p>
-    <svg class="ilustracao" viewBox="0 0 240 180" fill="none" stroke="currentColor"
-      stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="65" y="20" width="110" height="70" rx="10" />
-      <path d="M120 90v28m-28 0h56M20 135h200M35 135v40m170-40v40M15 115h28m154 0h28" />
-    </svg>
-  </section>
-  <section class="login cartao" aria-labelledby="titulo-login">
-    <div class="cartao__cabecalho">
-      <h2 id="titulo-login">Boas-vindas</h2>
-      <p>Use sua conta corporativa para acessar o Agendamento de Mesas.</p>
-    </div>
-    <div class="login__acoes">
-      <a class="botao entrar entrar-microsoft" [href]="urlMicrosoft"
-        [attr.aria-disabled]="entrando() || conectandoMicrosoft() ? 'true' : null"
-        (click)="prepararMicrosoft($event)">
-        <span class="microsoft-simbolo" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
-        Entrar com a Microsoft
-      </a>
-      @if (conectandoMicrosoft()) {
-        <p class="login__status" role="status">Conectando com a Microsoft…</p>
-      }
-      @if (erro()) {
-        <p role="alert" class="campo__erro">{{ erro() }}</p>
-      }
-      <details class="login-local">
-        <summary>Entrar com e-mail e senha</summary>
-        <form #form="ngForm" (ngSubmit)="entrar()">
-          <div class="campo">
-            <label class="campo__rotulo" for="email">E-mail</label>
-            <input
-              class="campo__entrada"
-              id="email"
-              name="email"
-              type="email"
-              placeholder="Digite seu e-mail"
-              [(ngModel)]="email"
-              required
-              email
-              autocomplete="username"
-              [disabled]="entrando() || conectandoMicrosoft()"
-            />
-          </div>
-          <div class="campo">
-            <label class="campo__rotulo" for="senha">Senha</label>
-            <input
-              class="campo__entrada"
-              id="senha"
-              name="senha"
-              type="password"
-              placeholder="Digite sua senha"
-              [(ngModel)]="senha"
-              required
-              autocomplete="current-password"
-              [disabled]="entrando() || conectandoMicrosoft()"
-            />
-          </div>
-          <button
-            class="botao entrar"
-            type="submit"
-            [disabled]="form.invalid || entrando() || conectandoMicrosoft()"
-          >
-            {{ entrando() ? 'Entrando…' : 'Entrar' }}
-          </button>
-        </form>
-      </details>
-    </div>
+<main class="login">
+  <svg class="login__arco login__arco--topo" viewBox="0 0 200 120" fill="none" aria-hidden="true">
+    <path d="M0 118 C 60 118, 120 70, 200 0" stroke="var(--orange)" stroke-width="2" />
+  </svg>
+  <svg class="login__arco login__arco--base" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+    <path d="M200 20 C 120 30, 60 100, 0 200" stroke="var(--orange)" stroke-width="2" />
+  </svg>
+  <div class="login__forma login__forma--esquerda" aria-hidden="true"></div>
+  <div class="login__forma login__forma--direita" aria-hidden="true"></div>
+
+  <section class="login__cartao" aria-labelledby="login-titulo">
+    <img class="login__logo" src="logo-portal.png" alt="" width="128" height="72" />
+    <h1 class="login__titulo" id="login-titulo">Agendamento de Mesas</h1>
+    <p class="login__subtitulo">Faça login para acessar o sistema e reservar sua mesa de trabalho.</p>
+
+    <a class="login__microsoft entrar-microsoft" [href]="urlMicrosoft"
+      [attr.aria-disabled]="entrando() || conectandoMicrosoft() ? 'true' : null"
+      (click)="prepararMicrosoft($event)">
+      <svg viewBox="0 0 21 21" width="24" height="24" aria-hidden="true">
+        <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+        <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+        <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+        <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+      </svg>
+      <span>Entrar com a Microsoft</span>
+    </a>
+
+    <div class="login__divisor"><span>ou</span></div>
+
+    <button class="login__email" type="button" aria-controls="login-local"
+      [attr.aria-expanded]="mostrarEmail()" (click)="alternarEmail()">
+      Entrar com e-mail e senha
+    </button>
+
+    @if (mostrarEmail()) {
+      <form class="login__form" id="login-local" #form="ngForm" (ngSubmit)="entrar()">
+        <div class="campo">
+          <label class="campo__rotulo" for="email">E-mail</label>
+          <input
+            class="campo__entrada"
+            id="email"
+            name="email"
+            type="email"
+            placeholder="Digite seu e-mail"
+            [(ngModel)]="email"
+            required
+            email
+            autocomplete="username"
+            [disabled]="entrando() || conectandoMicrosoft()"
+          />
+        </div>
+        <div class="campo">
+          <label class="campo__rotulo" for="senha">Senha</label>
+          <input
+            class="campo__entrada"
+            id="senha"
+            name="senha"
+            type="password"
+            placeholder="Digite sua senha"
+            [(ngModel)]="senha"
+            required
+            autocomplete="current-password"
+            [disabled]="entrando() || conectandoMicrosoft()"
+          />
+        </div>
+        <button class="login__enviar" type="submit"
+          [disabled]="form.invalid || entrando() || conectandoMicrosoft()">
+          {{ entrando() ? 'Entrando…' : 'Entrar' }}
+        </button>
+      </form>
+    }
+
+    @if (conectandoMicrosoft()) {
+      <p class="login__aviso" role="status">Conectando com a Microsoft…</p>
+    }
+    @if (erro()) {
+      <p class="login__aviso campo__erro" role="alert">{{ erro() }}</p>
+    }
+
+    <p class="login__nota">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+        stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3 4.5 6v5.5c0 4.5 3.1 8.2 7.5 9.5 4.4-1.3 7.5-5 7.5-9.5V6L12 3Z" />
+        <path d="m8.8 12 2.2 2.2 4.2-4.4" />
+      </svg>
+      <span>Acesso permitido apenas para contas corporativas</span>
+    </p>
   </section>
 </main>

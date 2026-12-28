@@ -77,7 +77,8 @@ Autentica e-mail + senha e retorna o token JWT. Disponível hoje para credenciai
 
 | Rota | Comportamento atual |
 |---|---|
-| `GET /api/auth/sso/autorizar/microsoft` | Inicia o login no tenant configurado. Com SSO desligado, retorna ao login com indicação de indisponibilidade. |
+| `GET /oauth2/authorization/entra` | Inicia o login no tenant configurado. Com SSO desligado, retorna ao login com indicação de indisponibilidade. |
+
 | `GET /api/auth/sso/retorno/microsoft` | Callback da plataforma Web. Após validar a identidade, o backend redireciona o navegador para `/login?microsoft=sucesso`. A emissão do JWT da aplicação acontece na troca de sessão. |
 | `POST /api/auth/sso/sessao` | Troca a sessão temporária de uso único pelo mesmo formato de sucesso do login local. Sem identidade pendente válida, responde `401`. Hoje, ausência de vínculo ou vínculo inativo resulta em `403`. |
 

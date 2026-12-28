@@ -70,7 +70,8 @@ describe('Login separado do mapa', () => {
     const inicio = TestBed.createComponent(LoginPage);
     inicio.detectChanges();
     const link = inicio.nativeElement.querySelector('.entrar-microsoft') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('/api/auth/sso/autorizar/microsoft');
+    expect(link.getAttribute('href')).toBe('/oauth2/authorization/entra');
+
     link.addEventListener('click', evento => evento.preventDefault(), { once: true });
     link.click();
     inicio.destroy();
@@ -82,6 +83,8 @@ describe('Login separado do mapa', () => {
 
     const troca = http.expectOne({ url: '/api/auth/sso/sessao', method: 'POST' });
     expect(troca.request.headers.has('Authorization')).toBe(false);
+    expect(troca.request.withCredentials).toBe(true);
+
     const usuario = { id: 7, nome: 'Maria', email: 'maria@teste.com', perfil: 'ADMIN' };
     troca.flush({ token: 'token-microsoft', tipo: 'Bearer', usuario });
     await retorno.whenStable();
@@ -92,7 +95,40 @@ describe('Login separado do mapa', () => {
     });
   });
 
+  it.each(['cancelado', 'indisponivel', 'falha'])('exibe retorno Microsoft %s sem trocar a sessão', status => {
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = { microsoft: status };
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role=alert]')?.textContent).toBeTruthy();
+    http.expectNone('/api/auth/sso/sessao');
+  });
+
+  it('exibe o cartão de login com título, divisor e nota corporativa', () => {
+
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h1')?.textContent).toContain('Agendamento de Mesas');
+    expect(el.querySelector('.login__microsoft')?.textContent).toContain('Entrar com a Microsoft');
+    expect(el.querySelector('.login__divisor')?.textContent).toContain('ou');
+    expect(el.querySelector('.login__nota')?.textContent).toContain('contas corporativas');
+  });
+
+  it('revela o formulário de e-mail e senha só ao pedir', () => {
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#email')).toBeNull();
+
+    (el.querySelector('.login__email') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('#email')).not.toBeNull();
+    expect(el.querySelector('#senha')).not.toBeNull();
+    expect(el.querySelector('.login__email')?.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('explica a falta de vínculo e permite tentar de novo', async () => {
+
     TestBed.inject(ActivatedRoute).snapshot.queryParams = { microsoft: 'sucesso' };
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();
