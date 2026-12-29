@@ -107,7 +107,7 @@ export class ReservaDiaria {
     this.confirmarComSolicitante(null);
   }
 
-  confirmarComSolicitante(solicitanteId: number | null, aposConfirmar?: () => void) {
+  confirmarComSolicitante(solicitanteId: number | string | null, aposConfirmar?: () => void) {
     if (this.confirmando()) return;
     this.calendario.atualizar();
     if (this.erroData()) {
@@ -126,6 +126,7 @@ export class ReservaDiaria {
         next: () => {
           this.confirmando.set(false);
           if (this.auth.sessao()?.token !== sessao.token) return;
+          if (sessao.usuario.id === null) this.auth.atualizarPerfil();
           aposConfirmar?.();
           this.toast.sucesso('Reserva Confirmada');
           this.calendario.atualizar();
@@ -147,7 +148,7 @@ export class ReservaDiaria {
                 : detalhe || 'O solicitante já possui uma reserva nessa data.');
             } else if (erro.error?.code === 'USUARIO_COM_MESA_FIXA') {
               const codigo = erro.error?.mesa?.codigo;
-              const reservaPropria = solicitanteId === null || solicitanteId === sessao.usuario.id;
+              const reservaPropria = solicitanteId === 'eu' || solicitanteId === null || solicitanteId === sessao.usuario.id;
               let mensagem = detalhe || 'Existe uma mesa fixa vinculada ao beneficiário.';
               if (typeof codigo === 'string' && codigo.trim()) {
                 mensagem = reservaPropria

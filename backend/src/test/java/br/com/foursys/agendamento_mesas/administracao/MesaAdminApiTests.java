@@ -9,7 +9,7 @@ import br.com.foursys.agendamento_mesas.enums.*;
 import br.com.foursys.agendamento_mesas.model.*;
 import br.com.foursys.agendamento_mesas.port.out.*;
 import br.com.foursys.agendamento_mesas.infrastructure.persistence.repository.UsuarioJpaRepository;
-import br.com.foursys.agendamento_mesas.security.JwtService;
+import br.com.foursys.agendamento_mesas.security.JwtTeste;
 import br.com.foursys.agendamento_mesas.service.MesaAdminService;
 import br.com.foursys.agendamento_mesas.service.UsuarioService;
 import java.time.*;
@@ -25,7 +25,6 @@ import org.springframework.context.annotation.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -48,7 +47,7 @@ public class MesaAdminApiTests {
     @Autowired MesaRepositoryPort mesas;
     @Autowired ReservaRepositoryPort reservas;
     @Autowired MesaAdminService service;
-    @Autowired JwtService jwt;
+    @Autowired JwtTeste jwt;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
     Usuario admin, maria, joao, inativo;
@@ -67,10 +66,10 @@ public class MesaAdminApiTests {
         reservas.deletarTodos();
         mesas.deletarTodos();
         usuariosPort.deleteAll();
-        admin = usuariosPort.save(new Usuario("Administrador", "admin@teste.com", "hash", PerfilUsuario.ADMIN, true));
-        maria = usuariosPort.save(new Usuario("Maria", "maria@teste.com", "hash", PerfilUsuario.USUARIO, true));
-        joao = usuariosPort.save(new Usuario("Joao", "joao@teste.com", "hash", PerfilUsuario.USUARIO, true));
-        inativo = usuariosPort.save(new Usuario("Inativo", "inativo@teste.com", "hash", PerfilUsuario.USUARIO, false));
+        admin = usuariosPort.save(new Usuario("Administrador", "admin@teste.com", PerfilUsuario.ADMIN, true));
+        maria = usuariosPort.save(new Usuario("Maria", "maria@teste.com", PerfilUsuario.USUARIO, true));
+        joao = usuariosPort.save(new Usuario("Joao", "joao@teste.com", PerfilUsuario.USUARIO, true));
+        inativo = usuariosPort.save(new Usuario("Inativo", "inativo@teste.com", PerfilUsuario.USUARIO, false));
         mesa = mesas.salvar(new Mesa(null, "044", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
         outraMesa = mesas.salvar(new Mesa(null, "053", "DEMO", TipoMesa.LIVRE, true, "DEMO", 200, 0, null));
     }
@@ -113,7 +112,7 @@ public class MesaAdminApiTests {
                 .andExpect(status().isBadRequest());
         var repositorio = mock(UsuarioRepositoryPort.class);
         when(repositorio.listarAtivos()).thenReturn(List.of());
-        assertThat(new UsuarioService(repositorio, mock(PasswordEncoder.class)).listarAtivos()).isEmpty();
+        assertThat(new UsuarioService(repositorio).listarAtivos()).isEmpty();
     }
 
     @Test

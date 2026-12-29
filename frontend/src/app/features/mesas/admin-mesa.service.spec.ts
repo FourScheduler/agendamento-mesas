@@ -45,8 +45,16 @@ describe('AdminMesaService', () => {
     request.flush([{ ...mesa, ocupada: true }]);
   });
 
+  it('envia apenas o identificador de diretório para atribuir uma mesa', () => {
+    service.fixarMesa(44, { usuarioId: 'mock-carlos' }).subscribe();
+    const req = http.expectOne('/api/admin/mesas/44/fixar');
+    expect(req.request.body).toEqual({ objectId: 'mock-carlos' });
+    req.flush({});
+  });
+
   it('uses the implemented endpoint to list active users', () => {
     service.listarUsuariosAtivos().subscribe();
+    http.expectOne(r => r.url === '/api/admin/funcionarios').flush([]);
     const request = http.expectOne('/api/admin/usuarios');
     expect(request.request.method).toBe('GET');
     request.flush([]);

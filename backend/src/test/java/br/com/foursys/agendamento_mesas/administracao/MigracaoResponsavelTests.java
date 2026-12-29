@@ -20,14 +20,14 @@ class MigracaoResponsavelTests {
                 + "select m.id, u.id, '2026-10-26', 'CONFIRMADA', CURRENT_TIMESTAMP "
                 + "from mesas m cross join usuarios u where m.codigo = '044' and u.id = (select min(id) from usuarios)");
         var mesas = jdbc.queryForList("select id, codigo, tipo, ativa, planta, posicao_x, posicao_y from mesas order by id");
-        String consultaUsuarios = "select id, nome, email, senha_hash, perfil, ativo from usuarios order by id";
+        String consultaUsuarios = "select id, nome, email, perfil, ativo from usuarios order by id";
         String consultaReservas = "select id, usuario_id, mesa_id, data, status, criada_em from reservas order by id";
         var usuarios = jdbc.queryForList(consultaUsuarios);
         var reservas = jdbc.queryForList(consultaReservas);
         assertThat(reservas).hasSize(1);
         var flyway = Flyway.configure().dataSource(url, "sa", "")
-                .locations(locations).target("11").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+                .locations(locations).target("12").load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(4);
         assertThat(jdbc.queryForList("select id, codigo, tipo, ativa, planta, posicao_x, posicao_y from mesas order by id")).isEqualTo(mesas);
         assertThat(jdbc.queryForList(consultaUsuarios)).isEqualTo(usuarios);
         assertThat(jdbc.queryForList(consultaReservas)).isEqualTo(reservas);

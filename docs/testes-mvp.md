@@ -14,7 +14,7 @@ rejeição de token expirado e preservação dos parâmetros de data/mesa.
 Os botões Listar mesas do mapa e da administração são acionados, verificando
 texto acessível e destino `/agendamento`. Em Minhas reservas, o teste aciona
 Ver Mapa e verifica o destino `/mapa` para ADMIN e USUARIO.
-`login-page.spec.ts` cobre o destino `/mapa` após autenticação dos dois perfis;
+`login-page.spec.ts` cobre o destino padrão `/mapa` para USUARIO e `/admin/mesas` para ADMIN, além do retorno com data e mesa.
 `reserva-diaria.spec.ts` verifica o clique em Listar mesas levando data e mesa.
 
 Voltar/avançar é exercitado com o Router e a plataforma de navegação de testes do
@@ -155,25 +155,25 @@ CONFIRMADA/PENDENTE, atualização da disponibilidade e bloqueio para terceiro.
 | --- | --- | --- |
 | 30 | Rota protegida sem token | `401` |
 | 31 | Token expirado/inválido | `401` |
-| 32 | Login com senha errada | `401` (mesma resposta do e-mail inexistente) |
+| 32 | Troca SSO sem sessão válida | `401` |
 | 33 | Manipular autoria na criação | Campos ignorados; autoria do token |
 | 34 | Cancelar reserva de outro usuário | `403` |
 | 35 | Usuário comum em rota admin | `403` |
-| 36 | Usuário inativo tenta login | `401` |
+| 36 | Usuário inativo tenta trocar a sessão SSO | `403` |
 
 ## Autenticação e identidade
 
 | # | Cenário | Esperado |
 | --- | --- | --- |
-| 46 | Login com credenciais válidas | `200` com `token`, `tipo: Bearer` e `usuario` (id, nome, email, perfil) |
+| 46 | Troca da sessão Microsoft válida | `200` com `token`, `tipo: Bearer` e `usuario` (id, nome, email, perfil) |
 | 47 | `GET /api/auth/perfil` com token válido | `200` com id e nome do usuário do token |
 | 48 | Usuário desativado após o login usa o token | `401` (checagem por request) |
 | 49 | Campos `usuarioId`/`solicitante` manipulados no body | ignorados; solicitante padrão continua sendo o usuário do token |
 | 50 | Credenciais e token não aparecem nos logs | ausentes do output de log |
-| 51 | Admin cria usuário via `POST /api/admin/usuarios` | `201` com id gerado; senha gravada como hash |
-| 52 | Criação com e-mail já cadastrado | `409` |
-| 53 | Criação com senha com menos de 6 caracteres | `400` |
-| 54 | Login retorna mesmo erro para e-mail inexistente e senha errada | `401` idêntico |
+| 51 | Funcionário sem cadastro entra e pesquisa | ID nulo e nenhuma gravação |
+| 52 | Primeira reserva com e-mail já usado por outra identidade | 409, sem apropriação do histórico |
+| 53 | Primeira reserva recusada | Nenhum cadastro residual |
+| 54 | Primeiras reservas simultâneas da mesma pessoa e mesa | Um cadastro, uma confirmação e um conflito |
 
 ## Ocupante diário da mesa
 

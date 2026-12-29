@@ -71,7 +71,7 @@ public class ReservaController {
             @RequestParam(defaultValue = "false") boolean canceladas,
             @RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "10") int tamanho) {
-        return reservaService.listarPagina(usuario.id(), dataInicio, dataFim, status, canceladas, pagina, tamanho);
+        return reservaService.listarPaginaPropria(usuario.id(), dataInicio, dataFim, status, canceladas, pagina, tamanho);
     }
 
     @PatchMapping("/{id}/cancelamento")

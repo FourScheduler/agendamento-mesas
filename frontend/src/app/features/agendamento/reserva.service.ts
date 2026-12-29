@@ -1,3 +1,4 @@
+import { incluirDiretorio } from '../../core/auth/funcionarios';
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -54,14 +55,15 @@ export class ReservaService {
 
   /** Lista usuários ativos (rota administrativa). */
   buscarUsuariosAtivos(termo: string) {
-    return this.http.get<readonly UsuarioAdminResumo[]>(`${environment.apiUrl}/admin/usuarios/busca`, {
+    return incluirDiretorio(this.http, this.http.get<readonly UsuarioAdminResumo[]>(`${environment.apiUrl}/admin/usuarios/busca`, {
       params: { termo },
-    });
+    }), termo);
   }
 
-  criar(mesaId: number, data: string, solicitanteId?: number, chave?: string) {
-    const body: { mesaId: number; data: string; solicitanteId?: number } = { mesaId, data };
-    if (solicitanteId != null) body.solicitanteId = solicitanteId;
+  criar(mesaId: number, data: string, solicitanteId?: number | string, chave?: string) {
+    const body: { mesaId: number; data: string; solicitanteId?: number; solicitanteObjectId?: string } = { mesaId, data };
+    if (typeof solicitanteId === 'number') body.solicitanteId = solicitanteId;
+    else if (solicitanteId && solicitanteId !== 'eu') body.solicitanteObjectId = solicitanteId;
     return this.http.post<ReservaConfirmada>(`${environment.apiUrl}/reservas`, body, {
       headers: chave ? { 'Idempotency-Key': chave } : {},
     });

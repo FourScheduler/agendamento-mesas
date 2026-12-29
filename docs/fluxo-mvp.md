@@ -10,7 +10,7 @@ Parte do MVP: issue #1.
 2. Usuário consulta a **planta de mesas** (`GET /api/mesas`) e a **disponibilidade da data** (`GET /api/mesas/disponiveis?data=...`).
 3. Usuário seleciona uma mesa **LIVRE**, **ativa** e sem reserva na data.
 4. Usuário **revisa** o resumo (mesa, data e solicitante).
-5. Usuário **autentica** quando ainda não estiver logado, pelo login local ou pelo SSO quando habilitado.
+5. Usuário **autentica** quando ainda não estiver logado, pelo SSO Microsoft.
 6. Usuário **confirma**: uma única chamada `POST /api/reservas` cria a reserva diretamente em estado `CONFIRMADA`.
 7. Usuário **consulta** suas reservas (`GET /api/reservas/minhas`) e pode **cancelar** a qualquer momento (`PATCH /api/reservas/{id}/cancelamento`).
 

@@ -1,6 +1,6 @@
 # Catálogo e planta de demonstração
 
-`GET /api/mesas` exige o JWT do login local e retorna todas as mesas, inclusive inativas,
+`GET /api/mesas` exige o JWT emitido após o login Microsoft e retorna todas as mesas, inclusive inativas,
 ordenadas por `codigo`. Campos: `id`, `codigo`, `regiao`, `tipo` (`LIVRE`/`FIXA`),
 `ativa` e `referenciaVisual: { planta, x, y }`. Não recebe período e não informa ocupação.
 

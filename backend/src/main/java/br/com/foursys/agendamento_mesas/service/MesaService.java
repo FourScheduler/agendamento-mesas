@@ -1,5 +1,6 @@
 package br.com.foursys.agendamento_mesas.service;
 
+import br.com.foursys.agendamento_mesas.security.UsuarioAutenticado;
 import br.com.foursys.agendamento_mesas.dto.response.MesaComOcupacaoResponse;
 import br.com.foursys.agendamento_mesas.dto.response.MinhaMesaFixaResponse;
 import br.com.foursys.agendamento_mesas.dto.response.MesaResponse;
@@ -33,14 +34,16 @@ public class MesaService {
     private final UsuarioRepositoryPort usuarioRepositoryPort;
     private final ReservaRepositoryPort reservaRepositoryPort;
     private final Clock relogio;
+    private final CadastroFuncionarioService cadastro;
 
     public MesaService(
         DataReservaValidator datas,
         MesaRepositoryPort mesaRepositoryPort,
         UsuarioRepositoryPort usuarioRepositoryPort,
         ReservaRepositoryPort reservaRepositoryPort,
-        Clock relogio
+        Clock relogio, CadastroFuncionarioService cadastro
     ) {
+        this.cadastro = cadastro;
         this.datas = datas;
         this.mesaRepositoryPort = mesaRepositoryPort;
         this.usuarioRepositoryPort = usuarioRepositoryPort;
@@ -49,6 +52,7 @@ public class MesaService {
     }
 
     public MinhaMesaFixaResponse minhaMesaFixa(Long usuarioId) {
+        if (usuarioId == null) return new MinhaMesaFixaResponse(null);
         return new MinhaMesaFixaResponse(mesaRepositoryPort.buscarPorResponsavelId(usuarioId)
             .map(MesaResponse::de).orElse(null));
     }
@@ -120,6 +124,16 @@ public class MesaService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    public MesaResponse fixarParaSi(Long id, UsuarioAutenticado admin) {
+        return fixar(id, cadastro.cadastrar(admin));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public MesaResponse fixar(Long id, Long usuarioId, String objectId) {
+        return fixar(id, cadastro.resolver(usuarioId, objectId));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public MesaResponse fixar(Long id, Long usuarioId) {
         validarUsuarioId(usuarioId);
         var alteracao = bloquearResponsaveisEMesa(id, usuarioId);
@@ -150,6 +164,11 @@ public class MesaService {
         mesa.setOcupante(null);
         mesa.setResponsavel(null);
         return MesaResponse.de(mesaRepositoryPort.salvar(mesa));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public MesaResponse alterarResponsavel(Long id, Long usuarioId, String objectId) {
+        return alterarResponsavel(id, cadastro.resolver(usuarioId, objectId));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

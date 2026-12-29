@@ -56,7 +56,7 @@ export class AgendamentoPage {
   readonly usuariosAtivos = signal<readonly UsuarioAdminResumo[]>([]);
   readonly carregandoUsuarios = signal(false);
   readonly erroBuscaSolicitante = signal('');
-  readonly solicitanteSelecionado = signal<number | null>(null);
+  readonly solicitanteSelecionado = signal<number | string | null>(null);
   readonly solicitanteEscolhido = signal<UsuarioAdminResumo | null>(null);
   readonly buscaSolicitante = signal('');
   readonly solicitanteFocado = signal(false);
@@ -156,8 +156,8 @@ export class AgendamentoPage {
     if (this.isAdmin()) {
       const eu = this.usuario();
       if (eu) {
-        this.solicitanteSelecionado.set(eu.id);
-        this.solicitanteEscolhido.set({ ...eu, ativo: true });
+        this.solicitanteSelecionado.set(eu.id ?? 'eu');
+        this.solicitanteEscolhido.set({ ...eu, id: eu.id ?? 'eu', ativo: true });
       }
     }
 

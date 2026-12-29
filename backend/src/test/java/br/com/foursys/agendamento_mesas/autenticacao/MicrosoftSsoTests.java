@@ -108,7 +108,8 @@ class MicrosoftSsoTests {
         criarUsuario(true, false);
         mvc.perform(post(SESSAO).session(simularIdentidadeValidada(TENANT))
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isOk()).andExpect(jsonPath("$.usuario.id").doesNotExist());
+        assertThat(usuarios.buscarPorIdentidadeMicrosoft(TENANT, OBJECT_ID)).isEmpty();
     }
 
     @Test
@@ -120,7 +121,7 @@ class MicrosoftSsoTests {
     }
 
     private Usuario criarUsuario(boolean ativo, boolean vinculado) {
-        Usuario usuario = new Usuario("Usuário interno", EMAIL, "hash-de-teste", PerfilUsuario.ADMIN, ativo);
+        Usuario usuario = new Usuario("Usuário interno", EMAIL, PerfilUsuario.ADMIN, ativo);
         if (vinculado) {
             usuario.setMicrosoftTenantId(TENANT);
             usuario.setMicrosoftObjectId(OBJECT_ID);
@@ -131,7 +132,7 @@ class MicrosoftSsoTests {
     private MockHttpSession simularIdentidadeValidada(String tenant) {
         Instant agora = Instant.now();
         var token = new OidcIdToken("id-token-de-teste", agora, agora.plusSeconds(600),
-            Map.of("sub", "subject", "tid", tenant, "oid", OBJECT_ID, "email", EMAIL));
+            Map.of("sub", "subject", "tid", tenant, "oid", OBJECT_ID, "email", EMAIL, "roles", List.of("ADMIN")));
         var oidc = new DefaultOidcUser(List.of(), token);
         var auth = UsernamePasswordAuthenticationToken.authenticated(oidc, null, List.of());
         var request = new MockHttpServletRequest();

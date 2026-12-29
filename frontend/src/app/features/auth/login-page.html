@@ -14,7 +14,7 @@
     <p class="login__subtitulo">Faça login para acessar o sistema e reservar sua mesa de trabalho.</p>
 
     <a class="login__microsoft entrar-microsoft" [href]="urlMicrosoft"
-      [attr.aria-disabled]="entrando() || conectandoMicrosoft() ? 'true' : null"
+      [attr.aria-disabled]="conectandoMicrosoft() ? 'true' : null"
       (click)="prepararMicrosoft($event)">
       <svg viewBox="0 0 21 21" width="24" height="24" aria-hidden="true">
         <rect x="1" y="1" width="9" height="9" fill="#f25022" />
@@ -24,51 +24,6 @@
       </svg>
       <span>Entrar com a Microsoft</span>
     </a>
-
-    <div class="login__divisor"><span>ou</span></div>
-
-    <button class="login__email" type="button" aria-controls="login-local"
-      [attr.aria-expanded]="mostrarEmail()" (click)="alternarEmail()">
-      Entrar com e-mail e senha
-    </button>
-
-    @if (mostrarEmail()) {
-      <form class="login__form" id="login-local" #form="ngForm" (ngSubmit)="entrar()">
-        <div class="campo">
-          <label class="campo__rotulo" for="email">E-mail</label>
-          <input
-            class="campo__entrada"
-            id="email"
-            name="email"
-            type="email"
-            placeholder="Digite seu e-mail"
-            [(ngModel)]="email"
-            required
-            email
-            autocomplete="username"
-            [disabled]="entrando() || conectandoMicrosoft()"
-          />
-        </div>
-        <div class="campo">
-          <label class="campo__rotulo" for="senha">Senha</label>
-          <input
-            class="campo__entrada"
-            id="senha"
-            name="senha"
-            type="password"
-            placeholder="Digite sua senha"
-            [(ngModel)]="senha"
-            required
-            autocomplete="current-password"
-            [disabled]="entrando() || conectandoMicrosoft()"
-          />
-        </div>
-        <button class="login__enviar" type="submit"
-          [disabled]="form.invalid || entrando() || conectandoMicrosoft()">
-          {{ entrando() ? 'Entrando…' : 'Entrar' }}
-        </button>
-      </form>
-    }
 
     @if (conectandoMicrosoft()) {
       <p class="login__aviso" role="status">Conectando com a Microsoft…</p>

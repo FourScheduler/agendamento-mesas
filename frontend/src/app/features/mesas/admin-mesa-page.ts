@@ -91,7 +91,7 @@ export class AdminMesaPage {
 
   readonly mesaSelecionadaParaAcao = signal<Mesa | null>(null);
   readonly acaoEmAndamento = signal<'fixar' | 'desfixar' | 'alterar-responsavel' | 'ativar' | 'inativar' | null>(null);
-  readonly usuarioSelecionado = signal<number | null>(null);
+  readonly usuarioSelecionado = signal<number | string | null>(null);
   readonly editandoUsuario = signal(true);
   readonly confirmando = signal(false);
   readonly erroAcao = signal('');
@@ -230,7 +230,7 @@ export class AdminMesaPage {
     this.confirmando.set(false);
   }
 
-  selecionarUsuario(usuarioId: number) {
+  selecionarUsuario(usuarioId: number | string) {
     this.usuarioSelecionado.set(usuarioId);
     this.editandoUsuario.set(false);
     this.usuarioFocado.set(false);

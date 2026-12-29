@@ -12,7 +12,7 @@ import br.com.foursys.agendamento_mesas.dto.response.MesaResponse;
 import br.com.foursys.agendamento_mesas.enums.TipoMesa;
 import br.com.foursys.agendamento_mesas.port.out.MesaRepositoryPort;
 import br.com.foursys.agendamento_mesas.port.out.UsuarioRepositoryPort;
-import br.com.foursys.agendamento_mesas.security.JwtService;
+import br.com.foursys.agendamento_mesas.security.JwtTeste;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +40,7 @@ class AdminMesaApiTests {
     @Autowired MockMvc mvc;
     @Autowired MesaRepositoryPort mesas;
     @Autowired UsuarioRepositoryPort usuarios;
-    @Autowired JwtService jwt;
+    @Autowired JwtTeste jwt;
 
     @Test
     void administradorPodeFixarDesfixarInativarEAtivarMesa() throws Exception {

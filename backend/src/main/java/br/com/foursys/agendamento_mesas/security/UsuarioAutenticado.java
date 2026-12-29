@@ -6,7 +6,11 @@ public record UsuarioAutenticado(
     Long id,
     String nome,
     String email,
-    PerfilUsuario perfil
+    PerfilUsuario perfil,
+    String tenantId,
+    String objectId
 ) {
-
+    public UsuarioAutenticado comId(Long novoId) {
+        return new UsuarioAutenticado(novoId, nome, email, perfil, tenantId, objectId);
+    }
 }

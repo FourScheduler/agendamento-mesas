@@ -44,10 +44,12 @@ public class ReservaService {
     private final ReservaRepositoryPort reservaRepositoryPort;
     private final DataReservaValidator datas;
     private final Clock relogio;
+    private final CadastroFuncionarioService cadastro;
 
     public ReservaService(UsuarioRepositoryPort usuarioRepositoryPort, MesaRepositoryPort mesaRepositoryPort,
-                          ReservaRepositoryPort reservaRepositoryPort, DataReservaValidator datas, Clock relogio
+                          ReservaRepositoryPort reservaRepositoryPort, DataReservaValidator datas, Clock relogio, CadastroFuncionarioService cadastro
     ) {
+        this.cadastro = cadastro;
         this.usuarioRepositoryPort = usuarioRepositoryPort;
         this.mesaRepositoryPort = mesaRepositoryPort;
         this.reservaRepositoryPort = reservaRepositoryPort;
@@ -71,7 +73,7 @@ public class ReservaService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Autenticação obrigatória.");
         }
 
-        if (request != null && request.solicitanteId() != null
+        if (request != null && (request.solicitanteId() != null || request.solicitanteObjectId() != null)
             && autenticado.perfil() != PerfilUsuario.ADMIN) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Somente administradores podem escolher o solicitante.");
         }
@@ -80,12 +82,14 @@ public class ReservaService {
             throw new DadosInvalidosException("Campo 'mesaId' deve ser um inteiro positivo.");
         }
 
-        Long solicitanteId = request.solicitanteId() != null ? request.solicitanteId() : autenticado.id();
+        Long autorId = cadastro.cadastrar(autenticado);
+        Long destino = cadastro.resolver(request.solicitanteId(), request.solicitanteObjectId());
+        Long solicitanteId = destino != null ? destino : autorId;
         if (solicitanteId <= 0) throw new DadosInvalidosException("Solicitante deve ser um inteiro positivo.");
         String chave = chaveRequisicao == null ? null : validarChave(chaveRequisicao);
         // Inclui o autor antes da mesa: a FK criado_por_id também pode adquirir lock no MySQL.
         var usuarios = new HashMap<Long, Usuario>();
-        Stream.of(autenticado.id(), solicitanteId).distinct().sorted().forEach(id -> {
+        Stream.of(autorId, solicitanteId).distinct().sorted().forEach(id -> {
             Usuario bloqueado = usuarioRepositoryPort.buscarParaReserva(id)
                 .filter(Usuario::isAtivo)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitante inativo ou inexistente."));
@@ -93,7 +97,7 @@ public class ReservaService {
         });
         Usuario usuario = usuarios.get(solicitanteId);
         if (chave != null) {
-            var existente = reservaRepositoryPort.buscarPorAutorEChave(autenticado.id(), chave);
+            var existente = reservaRepositoryPort.buscarPorAutorEChave(autorId, chave);
             if (existente.isPresent()) {
                 Reserva reserva = existente.get();
                 if (!Objects.equals(reserva.getMesa().getId(), request.mesaId())
@@ -114,10 +118,10 @@ public class ReservaService {
         // O lock do beneficiário coordena este vínculo com atribuição e desfixação.
         // Mesmo um vínculo legado em mesa LIVRE bloqueia até ser removido.
         boolean administradorReservandoParaSi = autenticado.perfil() == PerfilUsuario.ADMIN
-            && usuario.getId().equals(autenticado.id());
+            && usuario.getId().equals(autorId);
         if (!administradorReservandoParaSi) {
             mesaRepositoryPort.buscarPorResponsavelId(usuario.getId()).ifPresent(vinculada -> {
-                boolean reservaPropria = usuario.getId().equals(autenticado.id());
+                boolean reservaPropria = usuario.getId().equals(autorId);
                 String mensagem = reservaPropria
                     ? "Você já possui a mesa fixa " + vinculada.getCodigo()
                         + " vinculada ao seu nome. Para reservar outra mesa, solicite à administração a remoção desse vínculo."
@@ -149,7 +153,7 @@ public class ReservaService {
         }
 
         Reserva reserva = new Reserva(mesa, usuario, request.data(), StatusReserva.CONFIRMADA);
-        reserva.setCriadoPor(usuarios.get(autenticado.id()));
+        reserva.setCriadoPor(usuarios.get(autorId));
         reserva.setChaveRequisicao(chave);
         reserva.setConfirmadaEm(LocalDateTime.now(relogio));
         return ReservaResponse.toResponse(reservaRepositoryPort.salvarESincronizar(reserva));
@@ -161,6 +165,7 @@ public class ReservaService {
         LocalDate dataFim, StatusReserva status
     ) {
         validarFiltrosConsulta(data, dataInicio, dataFim);
+        if (usuarioId == null) return List.of();
         return reservaRepositoryPort
             .listarMinhas(usuarioId, data != null ? data : dataInicio, data != null ? data : dataFim, status)
             .stream()
@@ -180,8 +185,19 @@ public class ReservaService {
     }
 
     @Transactional(readOnly = true)
+    public PaginaResponse<ReservaResponse> listarPaginaPropria(Long usuarioId, LocalDate inicio, LocalDate fim,
+            StatusReserva status, boolean canceladas, int pagina, int tamanho) {
+        return consultarPagina(false, usuarioId, inicio, fim, status, canceladas, pagina, tamanho);
+    }
+
+    @Transactional(readOnly = true)
     public PaginaResponse<ReservaResponse> listarPagina(Long usuarioId, LocalDate inicio, LocalDate fim,
             StatusReserva status, boolean canceladas, int pagina, int tamanho) {
+        return consultarPagina(true, usuarioId, inicio, fim, status, canceladas, pagina, tamanho);
+    }
+
+    private PaginaResponse<ReservaResponse> consultarPagina(boolean administrativa, Long usuarioId,
+            LocalDate inicio, LocalDate fim, StatusReserva status, boolean canceladas, int pagina, int tamanho) {
         validarFiltrosConsulta(null, inicio, fim);
         if (pagina < 0 || tamanho < 1 || tamanho > 100) {
             throw new DadosInvalidosException("Página deve ser não negativa e tamanho deve estar entre 1 e 100.");
@@ -189,6 +205,7 @@ public class ReservaService {
         if (status != null && canceladas != (status == StatusReserva.CANCELADA)) {
             throw new DadosInvalidosException("Status incompatível com a situação selecionada.");
         }
+        if (!administrativa && usuarioId == null) return new PaginaResponse<>(List.of(), pagina, tamanho, 0, 0);
         var estados = status != null ? List.of(status)
             : canceladas ? List.of(StatusReserva.CANCELADA) : List.copyOf(ReservaRepositoryPort.BLOQUEIA_MESA);
         var direcao = canceladas ? Sort.Direction.DESC : Sort.Direction.ASC;
@@ -202,9 +219,14 @@ public class ReservaService {
         if (usuarioAutenticado == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Autenticação obrigatória.");
         }
-        usuarioRepositoryPort.buscarPorId(usuarioAutenticado.id())
-            .filter(Usuario::isAtivo)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuário inativo ou inexistente."));
+        if (usuarioAutenticado.id() == null && usuarioAutenticado.perfil() != PerfilUsuario.ADMIN) {
+            throw new UsuarioSemPermissaoException();
+        }
+        if (usuarioAutenticado.id() != null) {
+            usuarioRepositoryPort.buscarPorId(usuarioAutenticado.id())
+                .filter(Usuario::isAtivo)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuário inativo ou inexistente."));
+        }
 
         // Consulta escalar para não carregar a reserva antes da espera pelo lock.
         Long solicitanteId = reservaRepositoryPort.buscarUsuarioId(idReserva)
@@ -236,7 +258,9 @@ public class ReservaService {
 
     @Transactional(readOnly = true)
     public ReservaResponse consultarConfirmacao(String chave, UsuarioAutenticado usuario) {
-        return reservaRepositoryPort.buscarPorAutorEChave(usuario.id(), validarChave(chave))
+        String chaveValida = validarChave(chave);
+        if (usuario.id() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return reservaRepositoryPort.buscarPorAutorEChave(usuario.id(), chaveValida)
             .map(ReservaResponse::toResponse)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Confirmação ainda não localizada."));
     }

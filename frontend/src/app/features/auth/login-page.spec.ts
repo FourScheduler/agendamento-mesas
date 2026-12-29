@@ -17,50 +17,13 @@ describe('Login separado do mapa', () => {
   });
   afterEach(() => { localStorage.clear(); sessionStorage.clear(); http.verify(); });
 
-  it.each(['USUARIO', 'ADMIN'])('autentica como %s e abre o mapa com a identidade e o token preservados', async perfil => {
+  it.each([['ADMIN', '/admin/mesas'], ['USUARIO', '/mapa']])('abre o destino de %s sem cadastro', async (perfil, destino) => {
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = { microsoft: 'sucesso' };
     const fixture = TestBed.createComponent(LoginPage);
-    fixture.componentInstance.email = 'maria@teste.com';
-    fixture.componentInstance.senha = 'senha-teste';
-    const entrando = fixture.componentInstance.entrar();
-    const usuario = { id: 7, nome: 'Maria', email: 'maria@teste.com', perfil };
-    const request = http.expectOne('/api/auth/login');
-    expect(request.request.headers.has('Authorization')).toBe(false);
-    request.flush({ token: 'token', tipo: 'Bearer', usuario });
-    await entrando;
-    expect(TestBed.inject(AuthService).usuario()).toEqual(usuario);
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/mapa'], { queryParams: {} });
-    expect(fixture.componentInstance.senha).toBe('');
-  });
-
-  it('mantém o login em caso de 401 e apaga a senha digitada', async () => {
-    const fixture = TestBed.createComponent(LoginPage);
-    fixture.componentInstance.email = 'maria@teste.com';
-    fixture.componentInstance.senha = 'incorreta';
-    const entrando = fixture.componentInstance.entrar();
-    http.expectOne('/api/auth/login').flush({}, { status: 401, statusText: 'Unauthorized' });
-    await entrando;
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('E-mail ou senha inválidos');
-    expect(fixture.componentInstance.senha).toBe('');
-    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
-  });
-
-  it.each(['USUARIO', 'ADMIN'])('preserva retorno explícito para a lista com data e mesa como %s', async perfil => {
-    TestBed.inject(ActivatedRoute).snapshot.queryParams = {
-      retorno: 'agendamento', data: '2026-10-29', mesaId: '44',
-    };
-    const fixture = TestBed.createComponent(LoginPage);
-    fixture.componentInstance.email = 'maria@teste.com';
-    fixture.componentInstance.senha = 'senha-teste';
-    const entrando = fixture.componentInstance.entrar();
-    http.expectOne('/api/auth/login').flush({
-      token: 'token', tipo: 'Bearer',
-      usuario: { id: 7, nome: 'Maria', email: 'maria@teste.com', perfil },
-    });
-    await entrando;
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/agendamento'], {
-      queryParams: { data: '2026-10-29', mesaId: '44' },
-    });
+    http.expectOne('/api/auth/sso/sessao').flush({ token: 'token', tipo: 'Bearer', usuario: { id: null, perfil } });
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith([destino], { queryParams: {}, replaceUrl: true });
   });
 
   it('inicia o login pela API própria e recupera data e mesa após o retorno da Microsoft', async () => {
@@ -110,24 +73,11 @@ describe('Login separado do mapa', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('Agendamento de Mesas');
     expect(el.querySelector('.login__microsoft')?.textContent).toContain('Entrar com a Microsoft');
-    expect(el.querySelector('.login__divisor')?.textContent).toContain('ou');
+    expect(el.querySelector('input[type=password]')).toBeNull();
     expect(el.querySelector('.login__nota')?.textContent).toContain('contas corporativas');
   });
 
-  it('revela o formulário de e-mail e senha só ao pedir', () => {
-    const fixture = TestBed.createComponent(LoginPage);
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('#email')).toBeNull();
-
-    (el.querySelector('.login__email') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(el.querySelector('#email')).not.toBeNull();
-    expect(el.querySelector('#senha')).not.toBeNull();
-    expect(el.querySelector('.login__email')?.getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('explica a falta de vínculo e permite tentar de novo', async () => {
+  it('explica o bloqueio e permite tentar de novo', async () => {
 
     TestBed.inject(ActivatedRoute).snapshot.queryParams = { microsoft: 'sucesso' };
     const fixture = TestBed.createComponent(LoginPage);
@@ -136,7 +86,7 @@ describe('Login separado do mapa', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('cadastro ativo');
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('Acesso bloqueado');
     expect(fixture.nativeElement.querySelector('.entrar-microsoft').hasAttribute('aria-disabled')).toBe(false);
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
   });

@@ -10,6 +10,8 @@ import java.util.Optional;
 
 @Component
 public interface UsuarioRepositoryPort {
+    void inserirSeAusente(String tenant, String oid, String nome, String email, String perfil);
+
     Usuario salvar(Usuario usuario);
 
     void salvarESincronizar(Usuario usuario);

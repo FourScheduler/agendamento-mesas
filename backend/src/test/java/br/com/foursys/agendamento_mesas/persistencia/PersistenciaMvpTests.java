@@ -21,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,7 +62,7 @@ class PersistenciaMvpTests {
 
     @Test
     void migracoesAplicamEmBancoVazioENaoReaplicamNemApagamDados() {
-        usuarioRepository.salvar(new Usuario("Teste", "migracao@exemplo.com", "hash", PerfilUsuario.USUARIO, true));
+        usuarioRepository.salvar(new Usuario("Teste", "migracao@exemplo.com", PerfilUsuario.USUARIO, true));
 
         MigrateResult resultado = flyway.migrate();
 
@@ -79,7 +78,7 @@ class PersistenciaMvpTests {
     @Transactional
     void reservaPersisteComVinculoParaUsuarioEMesa() {
         Usuario usuario = usuarioRepository.salvar(
-                new Usuario("Maria Souza", "maria@exemplo.com", "hash", PerfilUsuario.USUARIO, true));
+                new Usuario("Maria Souza", "maria@exemplo.com", PerfilUsuario.USUARIO, true));
         Mesa mesa = mesaRepository.salvar(
                 new Mesa(null, "001", "TAMBORÉ", TipoMesa.LIVRE, true, "TAMBORÉ", 100, 80, null));
 
@@ -97,21 +96,17 @@ class PersistenciaMvpTests {
     }
 
     @Test
-    void senhaEArmazenadaComoHashBcrypt() {
-        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        String hash = encoder.encode("senha1234");
-        usuarioRepository.salvar(new Usuario("Maria Souza", "bcrypt@exemplo.com", hash, PerfilUsuario.USUARIO, true));
-
-        String persistido = usuarioRepository.buscarPorEmail("bcrypt@exemplo.com").orElseThrow().getSenhaHash();
-
-        assertThat(persistido).isNotEqualTo("senha1234").doesNotContain("senha1234");
-        assertThat(encoder.matches("senha1234", persistido)).isTrue();
+    void schemaNaoArmazenaSenhas() {
+        assertThat(jdbcTemplate.queryForObject("""
+            select count(*) from information_schema.columns
+            where lower(table_name) = 'usuarios' and lower(column_name) = 'senha_hash'
+            """, Integer.class)).isZero();
     }
 
     @Test
     void emailDuplicadoERejeitado() {
-        usuarioRepository.salvar(new Usuario("A", "duplicado@exemplo.com", "hash", PerfilUsuario.USUARIO, true));
-        Usuario segundo = new Usuario("B", "duplicado@exemplo.com", "hash", PerfilUsuario.USUARIO, true);
+        usuarioRepository.salvar(new Usuario("A", "duplicado@exemplo.com", PerfilUsuario.USUARIO, true));
+        Usuario segundo = new Usuario("B", "duplicado@exemplo.com", PerfilUsuario.USUARIO, true);
 
         assertThatThrownBy(() -> usuarioRepository.salvarESincronizar(segundo))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -130,7 +125,7 @@ class PersistenciaMvpTests {
     void fkInvalidasSaoRejeitadas() {
 Mesa mesa = mesaRepository.salvar(new Mesa(null, "002", "TAMBORÉ", TipoMesa.LIVRE, true, "TAMBORÉ", 100, 140, null));
         Usuario usuario = usuarioRepository.salvar(
-                new Usuario("Joao Pereira", "joao@exemplo.com", "hash", PerfilUsuario.USUARIO, true));
+                new Usuario("Joao Pereira", "joao@exemplo.com", PerfilUsuario.USUARIO, true));
 
         // usuario_id inexistente
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -149,7 +144,7 @@ Mesa mesa = mesaRepository.salvar(new Mesa(null, "002", "TAMBORÉ", TipoMesa.LIV
     @Transactional
     void disponibilidadeTrataStatusCorretamente() {
         Usuario usuario = usuarioRepository.salvar(
-                new Usuario("Maria Souza", "disponibilidade@exemplo.com", "hash", PerfilUsuario.USUARIO, true));
+                new Usuario("Maria Souza", "disponibilidade@exemplo.com", PerfilUsuario.USUARIO, true));
         Mesa mesa = mesaRepository.salvar(
                 new Mesa(null, "003", "TAMBORÉ", TipoMesa.LIVRE, true, "TAMBORÉ", 260, 80, null));
         Reserva reserva = reservaRepository.salvarESincronizar(

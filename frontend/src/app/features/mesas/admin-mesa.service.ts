@@ -1,20 +1,21 @@
+import { incluirDiretorio } from '../../core/auth/funcionarios';
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Mesa } from './mesa';
 
 export interface UsuarioAtivo {
-  readonly id: number;
+  readonly id: number | string;
   readonly nome: string;
   readonly email: string;
 }
 
 export interface FixarMesaRequest {
-  readonly usuarioId: number;
+  readonly usuarioId: number | string;
 }
 
 export interface AlterarResponsavelRequest {
-  readonly usuarioId: number;
+  readonly usuarioId: number | string;
 }
 
 export interface AlterarTipoRequest {
@@ -50,11 +51,15 @@ export class AdminMesaService {
   }
 
   listarUsuariosAtivos() {
-    return this.http.get<readonly UsuarioAtivo[]>(`${environment.apiUrl}/admin/usuarios`);
+    return incluirDiretorio(this.http, this.http.get<readonly UsuarioAtivo[]>(`${environment.apiUrl}/admin/usuarios`), '');
+  }
+
+  private responsavel(usuarioId: number | string) {
+    return typeof usuarioId === 'string' ? { objectId: usuarioId } : { usuarioId };
   }
 
   fixarMesa(id: number, request: FixarMesaRequest) {
-    return this.http.patch<Mesa>(`${this.baseUrl}/${id}/fixar`, request);
+    return this.http.patch<Mesa>(`${this.baseUrl}/${id}/fixar`, this.responsavel(request.usuarioId));
   }
 
   desfixarMesa(id: number) {
@@ -62,7 +67,7 @@ export class AdminMesaService {
   }
 
   alterarResponsavel(id: number, request: AlterarResponsavelRequest) {
-    return this.http.patch<Mesa>(`${this.baseUrl}/${id}/responsavel`, request);
+    return this.http.patch<Mesa>(`${this.baseUrl}/${id}/responsavel`, this.responsavel(request.usuarioId));
   }
 
   alterarTipo(id: number, request: AlterarTipoRequest) {

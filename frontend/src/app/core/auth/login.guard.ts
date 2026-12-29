@@ -7,5 +7,5 @@ export const LoginGuard: CanActivateFn = async (route: ActivatedRouteSnapshot) =
   if (route.queryParamMap.get('microsoft') === 'sucesso') return true;
   const auth = inject(AuthService);
   const router = inject(Router);
-  return await auth.restaurarSessaoSeValida() ? router.createUrlTree(['/mapa']) : true;
+  return await auth.restaurarSessaoSeValida() ? router.createUrlTree([auth.usuario()?.perfil === 'ADMIN' ? '/admin/mesas' : '/mapa']) : true;
 };

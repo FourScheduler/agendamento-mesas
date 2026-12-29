@@ -13,8 +13,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -38,7 +36,6 @@ public class SecurityConfig {
             .cors(cors -> {})
             .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(requisicoes -> requisicoes
-                .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 .requestMatchers(HttpMethod.GET, MicrosoftSsoController.INICIO, MicrosoftSsoController.RETORNO).permitAll()
                 .requestMatchers(HttpMethod.POST, MicrosoftSsoController.SESSAO).permitAll()
                 .requestMatchers("/error").permitAll()
@@ -49,10 +46,5 @@ public class SecurityConfig {
                 .accessDeniedHandler(new AcessoNegadoTratador()))
             .addFilterBefore(filtroJwt, UsernamePasswordAuthenticationFilter.class);
         return http.build();
-    }
-
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
     }
 }

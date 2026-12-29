@@ -77,7 +77,7 @@ export class MapaPage {
   constructor() {
     const usuarioAtual = this.usuario();
     if (this.isAdmin() && usuarioAtual) {
-      this.solicitanteSelecionado.set({ ...usuarioAtual, ativo: true });
+      this.solicitanteSelecionado.set({ ...usuarioAtual, id: usuarioAtual.id ?? 'eu', ativo: true });
     }
 
     this.termosBuscaSolicitante.pipe(

@@ -13,7 +13,7 @@ import br.com.foursys.agendamento_mesas.enums.StatusReserva;
 import br.com.foursys.agendamento_mesas.enums.TipoMesa;
 import br.com.foursys.agendamento_mesas.model.Mesa;
 import br.com.foursys.agendamento_mesas.model.Reserva;
-import br.com.foursys.agendamento_mesas.security.JwtService;
+import br.com.foursys.agendamento_mesas.security.JwtTeste;
 import br.com.foursys.agendamento_mesas.service.MesaService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,7 @@ import java.util.Map;
 @ActiveProfiles("test")
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:catalogo;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-        "spring.flyway.locations=classpath:db/migration,classpath:db/seed"})
+        "spring.flyway.locations=classpath:db/migration,classpath:db/seed,classpath:db/demo-sso"})
 @AutoConfigureMockMvc
 @Transactional
 class CatalogoMesasTests {
@@ -45,13 +45,13 @@ class CatalogoMesasTests {
     @Autowired MesaService service;
     @Autowired UsuarioRepositoryPort usuarios;
     @Autowired ReservaRepositoryPort reservas;
-    @Autowired JwtService jwt;
+    @Autowired JwtTeste jwt;
     @Autowired Clock relogio;
 
     @Test
     void consultaOcupacaoPorDataPreservaCatalogoEFiltraCodigo() throws Exception {
         LocalDate data = LocalDate.now(relogio);
-        var usuario = usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow();
+        var usuario = usuarios.buscarPorEmail("hudson.silva@example.invalid").orElseThrow();
         Mesa pendente = repository.salvar(new Mesa(null, "9901", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
         Mesa confirmada = repository.salvar(new Mesa(null, "9902", "DEMO", TipoMesa.FIXA, true, "DEMO", 0, 0, null));
         Mesa cancelada = repository.salvar(new Mesa(null, "9903", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
@@ -98,7 +98,7 @@ class CatalogoMesasTests {
     void consultaOcupacaoExigeAutenticacaoEDataIso() throws Exception {
         mvc.perform(get("/api/mesas/com-ocupacao"))
                 .andExpect(status().isUnauthorized());
-        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow());
+        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@example.invalid").orElseThrow());
         mvc.perform(get("/api/mesas/com-ocupacao")
                         .param("data", "data-invalida")
                         .header("Authorization", "Bearer " + token))
@@ -107,7 +107,7 @@ class CatalogoMesasTests {
 
     @Test
     void catalogoAutenticadoIncluiTodasAtivasEReferenciaVisualSemDisponibilidadeGlobal() throws Exception {
-        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow());
+        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@example.invalid").orElseThrow());
         String resposta = mvc.perform(get("/api/mesas").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(115))
@@ -133,7 +133,7 @@ class CatalogoMesasTests {
 
     @Test
     void buscaPorCodigoNoBancoAceitaNumeroOuPrefixoMesa() throws Exception {
-        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow());
+        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@example.invalid").orElseThrow());
 
         for (String termo : List.of("m", "me", "mesa", "abc", "TAMBORÉ", "  ")) {
             mvc.perform(get("/api/mesas")
@@ -172,7 +172,7 @@ class CatalogoMesasTests {
 
     @Test
     void disponibilidadeExigeDataEmFormatoIso() throws Exception {
-        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow());
+        String token = jwt.gerarToken(usuarios.buscarPorEmail("hudson.silva@example.invalid").orElseThrow());
 
         mvc.perform(get("/api/mesas/disponiveis").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
@@ -187,7 +187,7 @@ class CatalogoMesasTests {
     void disponibilidadeBloqueiaPendentesEConfirmadasIgnoraCanceladasEMapeiaCatalogo() throws Exception {
         LocalDate data = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"))
                 .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
-        var usuario = usuarios.buscarPorEmail("hudson.silva@foursys.com.br").orElseThrow();
+        var usuario = usuarios.buscarPorEmail("hudson.silva@example.invalid").orElseThrow();
         Mesa pendente = repository.salvar(new Mesa(null, "901", "DEMO", TipoMesa.LIVRE, true, "DEMO", 10, 20, null));
         Mesa confirmada = repository.salvar(new Mesa(null, "902", "DEMO", TipoMesa.LIVRE, true, "DEMO", 30, 40, null));
         Mesa cancelada = repository.salvar(new Mesa(null, "903", "DEMO", TipoMesa.LIVRE, true, "DEMO", 50, 60, null));

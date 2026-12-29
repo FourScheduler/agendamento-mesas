@@ -7,7 +7,7 @@ import { AuthService } from './auth.service';
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   const isApiRequest = request.url.startsWith(environment.apiUrl);
-  const isLogin = request.url.endsWith('/auth/login') || request.url.endsWith('/auth/sso/sessao');
+  const isLogin = request.url.endsWith('/auth/sso/sessao');
   const isProfile = request.url.endsWith('/auth/perfil');
   const token = auth.token();
   const authenticatedRequest = isApiRequest && token && !isLogin

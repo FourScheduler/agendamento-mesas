@@ -14,6 +14,14 @@ import java.util.Optional;
 
 @Repository
 public interface UsuarioJpaRepository extends JpaRepository<Usuario, Long> {
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = """
+        INSERT INTO usuarios (microsoft_tenant_id, microsoft_object_id, nome, email, perfil, ativo, criado_em)
+        VALUES (:tenant, :oid, :nome, :email, :perfil, true, CURRENT_TIMESTAMP)
+        ON DUPLICATE KEY UPDATE id = id
+        """, nativeQuery = true)
+    void inserirSeAusente(String tenant, String oid, String nome, String email, String perfil);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from Usuario u where u.id = :id")
     Optional<Usuario> buscarParaReserva(@Param("id") Long id);
