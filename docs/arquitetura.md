@@ -7,7 +7,7 @@ Projeto independente baseado nos padrões técnicos do agendamento-salas.
 | Backend | Java 21, Spring Boot 4.1.0, Maven Wrapper 3.9.16 | http://localhost:8081 |
 | Frontend | Angular 21, TypeScript, CSS, Node.js 22 | http://localhost:4201 |
 
-O backend possui a aplicação Spring Boot com persistência MySQL (Flyway), autenticação local (Spring Security + JWT) e CORS para `/api/**` restrito à porta 4201 do frontend. O login Microsoft pode ser ativado por ambiente. O servidor inicia sem `.env`; configurações opcionais são documentadas em `backend/.env.example`. Em desenvolvimento o JWT usa segredo padrão no `application.yaml`, sobrescrevível por `JWT_SECRET`.
+O Spring Boot usa MySQL, Flyway, Spring Security e JWT. O frontend local acessa a API pelo proxy da porta 4201. Sem JWT_SECRET, a chave é aleatória por processo. Configure uma chave compartilhada na implantação.
 
 O frontend usa bootstrap standalone, HttpClient e tokens visuais. O componente raiz hospeda o `Layout` com a barra de navegação e `RouterOutlet`. As rotas `/login`, `/agendamento`, `/mapa` e `/minhas-reservas` preservam a organização da develop; a rota inicial redireciona para `/mapa`, com acesso autenticado, tanto para ADMIN quanto para USUARIO. Minhas reservas lista as reservas do usuário e, separadamente, suas mesas fixas atribuídas, sem permitir que o usuário remova a atribuição. Reservas diárias criadas por administradores em nome de um usuário também aparecem ao beneficiário, que pode cancelá-las; a autoria é persistida e preservada no cancelamento. Administradores consultam a lista completa em `/api/admin/reservas` e continuam podendo cancelar reservas de terceiros.
 
@@ -15,8 +15,8 @@ O frontend usa bootstrap standalone, HttpClient e tokens visuais. O componente r
 
 - A raiz `/` e rotas desconhecidas direcionam para `/mapa`. Sem sessão válida,
   o guard abre `/login`; o mapa não é liberado antes de autenticar.
-- Após login sem retorno explícito, ADMIN e USUARIO entram em `/mapa`.
-  Acessar `/login` com sessão válida também direciona para `/mapa`.
+- Após login sem retorno explícito, ADMIN entra em `/admin/mesas` e USUARIO em `/mapa`.
+  Acessar `/login` com sessão válida segue o mesmo destino por perfil.
 - Atualizar a página ou abrir um link direto preserva a rota e seus parâmetros.
   Quando existe token armazenado, o perfil é restaurado pela API antes de liberar
   o acesso. Token rejeitado retorna ao login; data e mesa válidas são preservadas
@@ -48,9 +48,7 @@ As [regras de reserva diária](fluxo-mvp.md) também se aplicam ao acesso corpor
 
 ## Login corporativo e primeiro acesso
 
-**Disponível hoje.** Com `MICROSOFT_SSO_ENABLED=true`, o Spring Boot inicia o login no tenant configurado com OpenID Connect, código de autorização, PKCE e escopos `openid` e `profile`. Após validar o retorno, resolve o par `tid` e `oid` em um cadastro ativo e emite o JWT da aplicação. A conta local fornece o perfil. Veja as [rotas de autenticação](contratos-api-mvp.md).
-
-**Regra aprovada para implantação.** A TI autoriza os funcionários elegíveis no aplicativo de Mesas. No primeiro login autorizado, o backend cria um único usuário no MySQL, sem senha local. Nos acessos seguintes reutiliza o mesmo ID interno. Cadastros inativos e colisões com e-mails já cadastrados exigem tratamento explícito para proteger vínculos existentes. O funcionário pode reservar imediatamente, respeitando as regras de disponibilidade e de mesa fixa.
+**Disponível hoje.** Com `MICROSOFT_SSO_ENABLED=true`, o Spring Boot inicia o login no tenant configurado com OpenID Connect, código de autorização, PKCE e escopos `openid` e `profile`. Após validar o retorno, o backend emite uma sessão assinada. Usuários inativos são bloqueados. O login corporativo usa o Microsoft Entra ID. O par `tid` e `oid` identifica a pessoa. Entrar, consultar o mapa e pesquisar funcionários não criam cadastros. A primeira reserva ou atribuição de mesa fixa cria o vínculo na mesma transação da operação. A reserva para terceiros registra autor e beneficiário. Uma falha reverte os cadastros novos. E-mails coincidentes não autorizam a associação a outra conta.
 
 O papel administrativo vem da App Role `ADMIN` atribuída no registro de **Mesas**. O backend usa o token validado destinado a essa aplicação para decidir o perfil efetivo. Funcionários autorizados sem esse papel recebem `USUARIO`. A TI controla as atribuições, incluindo a remoção do papel. A integração usa somente identidade Microsoft, sem chamadas ao Graph ou ao Outlook.
 

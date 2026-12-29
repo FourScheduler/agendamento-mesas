@@ -172,7 +172,7 @@ describe('Agendamento integrado à reserva diária', () => {
     fixture.detectChanges();
     consulta().flush([mesa]);
     expect(mockToastService.erro).toHaveBeenCalledWith('Reserva não permitida',
-      'Você já possui a mesa 045 vinculada ao seu nome. Entre em contato com o administrador');
+      'Você já possui a mesa fixa 045 vinculada ao seu nome. Para reservar outra mesa, solicite à administração a remoção desse vínculo.');
     expect(mockToastService.sucesso).not.toHaveBeenCalled();
   });
 
@@ -315,6 +315,7 @@ describe('Agendamento integrado à reserva diária', () => {
     expect(fixture.componentInstance.solicitanteSelecionado()).toBeNull();
     expect(fixture.nativeElement.querySelector('.botao--confirmar').disabled).toBe(true);
     await vi.advanceTimersByTimeAsync(250);
+    http.expectOne(r => r.url === '/api/admin/funcionarios').flush([]);
     const busca = http.expectOne(request =>
       request.url === '/api/admin/usuarios/busca' && request.params.get('termo') === 'joao@'
     );
@@ -331,6 +332,7 @@ describe('Agendamento integrado à reserva diária', () => {
     campo.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(250);
+    http.expectOne(r => r.url === '/api/admin/funcionarios').flush([]);
     http.expectOne(request =>
       request.url === '/api/admin/usuarios/busca' && request.params.get('termo') === 'joao@'
     ).flush([{ id: 8, nome: 'João Pereira', email: 'joao@teste.com', perfil: 'USUARIO', ativo: true }]);

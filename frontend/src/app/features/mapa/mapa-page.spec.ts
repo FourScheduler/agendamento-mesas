@@ -654,6 +654,7 @@ describe("Barra de reserva do mapa", () => {
     fixture.detectChanges();
 
     await vi.advanceTimersByTimeAsync(250);
+    http.expectOne(r => r.url === '/api/admin/funcionarios').flush([]);
     const pesquisa = http.expectOne(request =>
       request.url === "/api/admin/usuarios/busca" && request.params.get("termo") === "outra",
     );
@@ -687,6 +688,7 @@ describe("Barra de reserva do mapa", () => {
     buscaAtualizada.dispatchEvent(new Event("input", { bubbles: true }));
     fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(250);
+    http.expectOne(r => r.url === '/api/admin/funcionarios').flush([]);
     http.expectOne(request =>
       request.url === "/api/admin/usuarios/busca" && request.params.get("termo") === "outra pessoa",
     ).flush([{

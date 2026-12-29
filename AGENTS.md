@@ -4,7 +4,7 @@ Este projeto pertence à organização FourScheduler. A estrutura inicial segue 
 
 ## Escopo atual
 
-O sistema oferece mapa, reservas diárias e administração de mesas. O MySQL próprio guarda usuários, mesas e reservas. Para tarefas de identidade ou implantação, consulte a [arquitetura de Mesas](docs/arquitetura.md). Ela distingue o SSO já implementado das mudanças aprovadas para o primeiro acesso. Para autorização e respostas HTTP, consulte os [contratos da API](docs/contratos-api-mvp.md). O escopo Microsoft de Mesas é o login corporativo pelo Entra ID.
+O sistema oferece mapa, reservas diárias e administração de mesas. O MySQL próprio guarda usuários, mesas e reservas. Para tarefas de identidade ou implantação, consulte a [arquitetura de Mesas](docs/arquitetura.md). Use somente SSO. Preserve o cadastro sob demanda e a autorização pela App Role do Entra. O diretório simulado só pode operar em desenvolvimento e testes. Para autorização e respostas HTTP, consulte os [contratos da API](docs/contratos-api-mvp.md). O escopo Microsoft de Mesas é o login corporativo pelo Entra ID.
 
 ## Estrutura
 

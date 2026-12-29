@@ -245,6 +245,7 @@ describe('AdminMesaPage', () => {
       expect(atribuir.disabled).toBe(false);
       expect((fixture.nativeElement.querySelector('[aria-label="Atribuir responsável da mesa 045"]') as HTMLButtonElement).disabled).toBe(true);
       atribuir.click();
+      http.expectOne(r => r.url === '/api/admin/funcionarios').flush([]);
       http.expectOne('/api/admin/usuarios').flush(homonimas);
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('#modal-titulo').textContent).toContain('Atribuir responsável');

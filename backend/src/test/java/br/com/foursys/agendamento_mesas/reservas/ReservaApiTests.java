@@ -45,7 +45,7 @@ public class ReservaApiTests {
     @Autowired MesaRepositoryPort mesas;
     @Autowired UsuarioRepositoryPort usuarios;
     @Autowired ReservaRepositoryPort reservas;
-    @Autowired JwtService jwt;
+    @Autowired JwtTeste jwt;
     @Autowired ReservaService service;
     @Autowired PlatformTransactionManager transactionManager;
     Usuario maria;
@@ -62,14 +62,73 @@ public class ReservaApiTests {
         }
     }
 
+    @Autowired JwtService emissor;
+
+    @Test
+    void primeirasReservasConcorrentesCriamUmUnicoCadastro() throws Exception {
+        var nova = new UsuarioAutenticado(null, "Nova", "nova@example.invalid", PerfilUsuario.USUARIO,
+            "tenant", "funcionaria");
+        var bearer = "Bearer " + emissor.gerarToken(nova);
+        Callable<Integer> tentativa = () -> mvc.perform(post("/api/reservas")
+            .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(corpo(mesa, HOJE)))
+            .andReturn().getResponse().getStatus();
+        assertThat(disputar(tentativa, tentativa)).containsExactlyInAnyOrder(201, 409);
+        assertThat(usuarios.contarUsuarios()).isEqualTo(4);
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    @Test
+    void emailDeOutroCadastroNaoAutorizaUsoDoHistorico() throws Exception {
+        var nova = new UsuarioAutenticado(null, "Outra Maria", maria.getEmail(), PerfilUsuario.USUARIO,
+            "tenant", "outra");
+        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + emissor.gerarToken(nova))
+            .contentType(MediaType.APPLICATION_JSON).content(corpo(mesa, HOJE)))
+            .andExpect(status().isConflict());
+        assertThat(usuarios.buscarPorIdentidadeMicrosoft("tenant", "outra")).isEmpty();
+        assertThat(reservas.contar()).isZero();
+    }
+
+    @Test
+    void primeiraReservaVinculaIdentidadeSemExporReservasAnteriores() throws Exception {
+        service.criar(new CriarReservaRequest(mesa.getId(), HOJE, null), identidade(maria));
+        var nova = new UsuarioAutenticado(null, "Nova", "nova@example.invalid", PerfilUsuario.USUARIO,
+            "tenant", "funcionaria");
+        var bearer = "Bearer " + emissor.gerarToken(nova);
+        mvc.perform(get("/api/reservas/minhas/pagina").header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalRegistros").value(0));
+        assertThat(usuarios.buscarPorIdentidadeMicrosoft("tenant", "funcionaria")).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            service.criar(new CriarReservaRequest(mesa.getId(), HOJE, null), nova))
+            .isInstanceOf(RuntimeException.class);
+        assertThat(usuarios.buscarPorIdentidadeMicrosoft("tenant", "funcionaria")).isEmpty();
+        service.criar(new CriarReservaRequest(outraMesa.getId(), HOJE, null), nova);
+        Long id = usuarios.buscarPorIdentidadeMicrosoft("tenant", "funcionaria").orElseThrow().getId();
+        mvc.perform(get("/api/auth/perfil").header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+        mvc.perform(get("/api/reservas/minhas/pagina").header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalRegistros").value(1));
+    }
+
+    @Test
+    void pesquisaSimuladaSoPersisteAoReservarParaTerceiro() throws Exception {
+        var rota = "/api/admin/funcionarios?termo=carlos";
+        mvc.perform(get(rota).header("Authorization", "Bearer " + jwt.gerarToken(maria)))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(rota).header("Authorization", "Bearer " + jwt.gerarToken(admin)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].objectId").value("mock-carlos"));
+        assertThat(usuarios.buscarPorIdentidadeMicrosoft("simulado", "mock-carlos")).isEmpty();
+        service.criar(new CriarReservaRequest(mesa.getId(), HOJE, null, "mock-carlos"), identidade(admin));
+        assertThat(usuarios.buscarPorIdentidadeMicrosoft("simulado", "mock-carlos")).isPresent();
+    }
+
     @BeforeEach
     void prepararBanco() {
         reservas.deletarTodos();
         mesas.deletarTodos();
         usuarios.deletarTodos();
-        maria = usuarios.salvar(new Usuario("Maria", "maria@teste.com", "hash", PerfilUsuario.USUARIO, true));
-        joao = usuarios.salvar(new Usuario("João", "joao@teste.com", "hash", PerfilUsuario.USUARIO, true));
-        admin = usuarios.salvar(new Usuario("Admin", "admin@teste.com", "hash", PerfilUsuario.ADMIN, true));
+        maria = usuarios.salvar(new Usuario("Maria", "maria@teste.com", PerfilUsuario.USUARIO, true));
+        joao = usuarios.salvar(new Usuario("João", "joao@teste.com", PerfilUsuario.USUARIO, true));
+        admin = usuarios.salvar(new Usuario("Admin", "admin@teste.com", PerfilUsuario.ADMIN, true));
         mesa = mesas.salvar(new Mesa(null, "044", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
         outraMesa = mesas.salvar(new Mesa(null, "053", "DEMO", TipoMesa.LIVRE, true, "DEMO", 200, 0, null));
     }
@@ -248,7 +307,7 @@ public class ReservaApiTests {
 
     @Test
     void administradorBuscaUsuariosAtivosPorNomeOuEmail() throws Exception {
-        var inativo = usuarios.salvar(new Usuario("Mariana Inativa", "mariana@teste.com", "hash", PerfilUsuario.USUARIO, false));
+        var inativo = usuarios.salvar(new Usuario("Mariana Inativa", "mariana@teste.com", PerfilUsuario.USUARIO, false));
         var token = "Bearer " + jwt.gerarToken(admin);
 
         mvc.perform(get("/api/admin/usuarios/busca").param("termo", "mArI")
@@ -376,44 +435,65 @@ public class ReservaApiTests {
         outraMesa.setResponsavel(admin);
         mesas.salvarESincronizar(outraMesa);
 
-        criar(admin, mesa, HOJE).andExpect(status().isCreated());
+        criar(admin, mesa, HOJE).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"))
+            .andExpect(jsonPath("$.mesa.id").value(outraMesa.getId()));
+        reservarComoAdmin(mesa, admin).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"));
 
-        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"" + HOJE.plusDays(1)
-                    + "\",\"solicitanteId\":" + joao.getId() + "}"))
-            .andExpect(status().isCreated())
+        reservarComoAdmin(mesa, joao).andExpect(status().isCreated())
             .andExpect(jsonPath("$.solicitante.id").value(joao.getId()));
-
-        assertThat(reservas.contar()).isEqualTo(2);
+        assertThat(reservas.contar()).isEqualTo(1);
     }
 
     @Test
-    void administradorReservaVariasMesasParaSiMesmoComVinculoFixo() throws Exception {
-        var fixa = mesas.salvar(new Mesa(null, "927", "DEMO", TipoMesa.FIXA,
-            true, "DEMO", 400, 0, null));
-        fixa.setResponsavel(admin);
-        mesas.salvarESincronizar(fixa);
-
+    void administradorTambemTemLimiteDiarioMasPodeReservarParaTerceiros() throws Exception {
         criar(admin, mesa, HOJE).andExpect(status().isCreated());
-        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"mesaId\":" + outraMesa.getId() + ",\"data\":\"" + HOJE
-                    + "\",\"solicitanteId\":" + admin.getId() + "}"))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.solicitante.id").value(admin.getId()));
+        criar(admin, outraMesa, HOJE).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_RESERVA_NA_DATA"))
+            .andExpect(jsonPath("$.mesa.id").value(mesa.getId()));
+        reservarComoAdmin(outraMesa, admin).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_RESERVA_NA_DATA"));
 
-        criar(admin, mesa, HOJE).andExpect(status().isConflict());
-        criar(admin, fixa, HOJE).andExpect(status().isConflict());
-        assertThat(reservas.contar()).isEqualTo(2);
-        assertThat(mesas.buscarPorId(fixa.getId()).orElseThrow().getResponsavel().getId())
-            .isEqualTo(admin.getId());
+        reservarComoAdmin(outraMesa, joao).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.solicitante.id").value(joao.getId()));
+        criar(admin, outraMesa, HOJE.plusDays(1)).andExpect(status().isCreated());
+        assertThat(reservas.contar()).isEqualTo(3);
+    }
+
+    @Test
+    void administradorPodeTrocarDeMesaAposCancelar() throws Exception {
+        criar(admin, mesa, HOJE).andExpect(status().isCreated());
+        cancelar(reservas.buscarTodos().getFirst(), admin).andExpect(status().isOk());
+        criar(admin, outraMesa, HOJE).andExpect(status().isCreated());
+    }
+
+    @Test
+    void reservasSimultaneasDoAdministradorEmMesasDistintasConfirmamApenasUma() throws Exception {
+        String token = "Bearer " + jwt.gerarToken(admin);
+        var resultados = disputar(
+            () -> mvc.perform(post("/api/reservas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(corpo(mesa, HOJE)))
+                .andReturn().getResponse().getStatus(),
+            () -> mvc.perform(post("/api/reservas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(corpo(outraMesa, HOJE)))
+                .andReturn().getResponse().getStatus());
+        assertThat(resultados).containsExactlyInAnyOrder(201, 409);
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions reservarComoAdmin(Mesa destino, Usuario beneficiario)
+            throws Exception {
+        return mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"mesaId":%d,"data":"%s","solicitanteId":%d}
+                """.formatted(destino.getId(), HOJE, beneficiario.getId())));
     }
 
     @Test
     void excecaoAdministrativaNaoSeAplicaAoReservarParaOutroAdministrador() throws Exception {
-        var outroAdmin = usuarios.salvar(new Usuario("Outro Admin", "outro.admin@teste.com",
-            "hash", PerfilUsuario.ADMIN, true));
+        var outroAdmin = usuarios.salvar(new Usuario("Outro Admin", "outro.admin@teste.com", PerfilUsuario.ADMIN, true));
         outraMesa.setResponsavel(outroAdmin);
         outraMesa.setTipo(TipoMesa.FIXA);
         mesas.salvarESincronizar(outraMesa);
@@ -463,7 +543,7 @@ public class ReservaApiTests {
 
     @Test
     void homonimosSaoIdentificadosPeloCadastroENaoPeloNome() throws Exception {
-        var homonima = usuarios.salvar(new Usuario(maria.getNome(), "outra.maria@teste.com", "hash", PerfilUsuario.USUARIO, true));
+        var homonima = usuarios.salvar(new Usuario(maria.getNome(), "outra.maria@teste.com", PerfilUsuario.USUARIO, true));
         outraMesa.setTipo(TipoMesa.FIXA);
         outraMesa.setResponsavel(homonima);
         outraMesa.setOcupante(maria.getNome());
@@ -723,7 +803,7 @@ public class ReservaApiTests {
 
     @Test
     void doisAdministradoresCancelamUmaUnicaVezMesmoComBeneficiarioInativo() throws Exception {
-        var outroAdmin = usuarios.salvar(new Usuario("Admin 2", "admin2@teste.com", "hash", PerfilUsuario.ADMIN, true));
+        var outroAdmin = usuarios.salvar(new Usuario("Admin 2", "admin2@teste.com", PerfilUsuario.ADMIN, true));
         maria.setAtivo(false);
         usuarios.salvarESincronizar(maria);
         mesa.setTipo(TipoMesa.FIXA);
@@ -1012,7 +1092,7 @@ public class ReservaApiTests {
     }
 
     static UsuarioAutenticado identidade(Usuario u) {
-        return new UsuarioAutenticado(u.getId(), u.getNome(), u.getEmail(), u.getPapel());
+        return new UsuarioAutenticado(u.getId(), u.getNome(), u.getEmail(), u.getPapel(), u.getMicrosoftTenantId(), u.getMicrosoftObjectId());
     }
 
     TransactionTemplate transacao() {

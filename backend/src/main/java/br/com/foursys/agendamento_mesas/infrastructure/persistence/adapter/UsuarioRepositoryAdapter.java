@@ -19,6 +19,11 @@ public class UsuarioRepositoryAdapter implements UsuarioRepositoryPort {
     }
 
     @Override
+    public void inserirSeAusente(String tenant, String oid, String nome, String email, String perfil) {
+        usuarioJpaRepository.inserirSeAusente(tenant, oid, nome, email, perfil);
+    }
+
+    @Override
     public Usuario salvar(Usuario usuario) {
         return usuarioJpaRepository.save(usuario);
     }

@@ -6,7 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ReservaService } from '../agendamento/reserva.service';
 import { Mesa } from '../mesas/mesa';
 import { ToastService } from '../../shared/toast/toast';
-import { adicionarDias, proximoDiaUtil, validarDataReserva } from './data-reserva';
+import { adicionarDias, formatarData, proximoDiaUtil, validarDataReserva } from './data-reserva';
 import { CalendarioSaoPaulo } from './calendario-sao-paulo';
 
 /** Estado por página, compartilhando as regras de confirmação entre lista e planta. */
@@ -107,7 +107,7 @@ export class ReservaDiaria {
     this.confirmarComSolicitante(null);
   }
 
-  confirmarComSolicitante(solicitanteId: number | null, aposConfirmar?: () => void) {
+  confirmarComSolicitante(solicitanteId: number | string | null, aposConfirmar?: () => void) {
     if (this.confirmando()) return;
     this.calendario.atualizar();
     if (this.erroData()) {
@@ -121,11 +121,14 @@ export class ReservaDiaria {
     this.confirmando.set(true);
     this.erro.set('');
     this.sucesso.set('');
-    this.reservas.criar(mesa.id, this.data(), solicitanteId ?? undefined)
+    const dataReserva = this.data();
+    const reservaPropria = solicitanteId === 'eu' || solicitanteId === null || solicitanteId === sessao.usuario.id;
+    this.reservas.criar(mesa.id, dataReserva, solicitanteId ?? undefined)
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: () => {
           this.confirmando.set(false);
           if (this.auth.sessao()?.token !== sessao.token) return;
+          if (sessao.usuario.id === null) this.auth.atualizarPerfil();
           aposConfirmar?.();
           this.toast.sucesso('Reserva Confirmada');
           this.calendario.atualizar();
@@ -142,16 +145,16 @@ export class ReservaDiaria {
           if (erro.status === 409) {
             if (erro.error?.code === 'USUARIO_COM_RESERVA_NA_DATA') {
               const codigo = erro.error?.mesa?.codigo;
+              const pessoa = reservaPropria ? 'Você' : 'O solicitante';
               this.toast.erro(typeof codigo === 'string' && codigo.trim()
-                ? `Você já tem uma reserva para a mesa ${codigo.trim()}.`
+                ? `${pessoa} já possui uma reserva em ${formatarData(dataReserva)} para a mesa ${codigo.trim()}. Para agendar outra mesa na mesma data, é necessário cancelar a reserva atual.`
                 : detalhe || 'O solicitante já possui uma reserva nessa data.');
             } else if (erro.error?.code === 'USUARIO_COM_MESA_FIXA') {
               const codigo = erro.error?.mesa?.codigo;
-              const reservaPropria = solicitanteId === null || solicitanteId === sessao.usuario.id;
               let mensagem = detalhe || 'Existe uma mesa fixa vinculada ao beneficiário.';
               if (typeof codigo === 'string' && codigo.trim()) {
                 mensagem = reservaPropria
-                  ? `Você já possui a mesa ${codigo.trim()} vinculada ao seu nome. Entre em contato com o administrador`
+                  ? `Você já possui a mesa fixa ${codigo.trim()} vinculada ao seu nome. Para reservar outra mesa, solicite à administração a remoção desse vínculo.`
                   : detalhe || `O solicitante já possui a mesa ${codigo.trim()} vinculada ao seu nome. Remova o vínculo atual antes de realizar uma reserva para essa pessoa.`;
               }
               this.toast.erro('Reserva não permitida', mensagem);

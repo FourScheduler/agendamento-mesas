@@ -84,9 +84,7 @@
   font-size: 1.125rem;
 }
 
-.login__microsoft,
-.login__email,
-.login__enviar {
+.login__microsoft {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -101,65 +99,22 @@
   cursor: pointer;
 }
 
-.login__microsoft,
-.login__enviar {
+.login__microsoft {
   border: none;
   background: #4f2fdc;
   color: #fff;
 }
-.login__microsoft:hover,
-.login__enviar:hover:not(:disabled) {
+.login__microsoft:hover {
   background: #4125b8;
 }
-.login__microsoft[aria-disabled='true'],
-.login__enviar:disabled {
+.login__microsoft[aria-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.login__email {
-  min-height: 3rem;
-  border: 1px solid #c9cfe6;
-  background: #fff;
-  color: var(--navy);
-  font-size: 1rem;
-}
-.login__email:hover {
-  background: #f3f5fb;
-}
-
-.login__microsoft:focus-visible,
-.login__email:focus-visible,
-.login__enviar:focus-visible {
+.login__microsoft:focus-visible {
   outline: 2px solid var(--orange);
   outline-offset: 2px;
-}
-
-.login__divisor {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin: 1.5rem 0;
-  color: var(--navy);
-  font-weight: 600;
-}
-.login__divisor::before,
-.login__divisor::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: #d6dbec;
-}
-
-.login__form {
-  display: grid;
-  gap: 1rem;
-  margin-top: 1.25rem;
-  text-align: left;
-}
-.login__enviar {
-  min-height: 3rem;
-  font-size: 1rem;
 }
 
 .login__aviso {

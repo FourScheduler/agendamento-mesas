@@ -13,7 +13,7 @@ import br.com.foursys.agendamento_mesas.model.Usuario;
 import br.com.foursys.agendamento_mesas.port.out.MesaRepositoryPort;
 import br.com.foursys.agendamento_mesas.port.out.ReservaRepositoryPort;
 import br.com.foursys.agendamento_mesas.port.out.UsuarioRepositoryPort;
-import br.com.foursys.agendamento_mesas.security.JwtService;
+import br.com.foursys.agendamento_mesas.security.JwtTeste;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -41,7 +41,7 @@ public class ResponsavelUnicoApiTests {
     @Autowired MesaRepositoryPort mesas;
     @Autowired ReservaRepositoryPort reservas;
     @Autowired UsuarioRepositoryPort usuarios;
-    @Autowired JwtService jwt;
+    @Autowired JwtTeste jwt;
     @Autowired JdbcTemplate jdbc;
     Usuario admin;
     Usuario maria;
@@ -54,9 +54,9 @@ public class ResponsavelUnicoApiTests {
         reservas.deletarTodos();
         mesas.deletarTodos();
         usuarios.deletarTodos();
-        admin = usuarios.salvar(new Usuario("Admin", "admin@teste.com", "hash", PerfilUsuario.ADMIN, true));
-        maria = usuarios.salvar(new Usuario("Maria", "maria@teste.com", "hash", PerfilUsuario.USUARIO, true));
-        joao = usuarios.salvar(new Usuario("João", "joao@teste.com", "hash", PerfilUsuario.USUARIO, true));
+        admin = usuarios.salvar(new Usuario("Admin", "admin@teste.com", PerfilUsuario.ADMIN, true));
+        maria = usuarios.salvar(new Usuario("Maria", "maria@teste.com", PerfilUsuario.USUARIO, true));
+        joao = usuarios.salvar(new Usuario("João", "joao@teste.com", PerfilUsuario.USUARIO, true));
         primeira = mesas.salvar(new Mesa(null, "044", "DEMO", TipoMesa.LIVRE, true, "DEMO", 0, 0, null));
         segunda = mesas.salvar(new Mesa(null, "053", "DEMO", TipoMesa.LIVRE, true, "DEMO", 200, 0, null));
     }
@@ -356,8 +356,7 @@ public class ResponsavelUnicoApiTests {
 
     @Test
     void conflitoIdentificaCadastroSelecionadoEMesaComCodigoDinamico() throws Exception {
-        var homonima = usuarios.salvar(new Usuario(maria.getNome(), "homonima@teste.com",
-            "hash", PerfilUsuario.USUARIO, true));
+        var homonima = usuarios.salvar(new Usuario(maria.getNome(), "homonima@teste.com", PerfilUsuario.USUARIO, true));
         var vinculada = mesas.salvar(new Mesa(null, "927", "DEMO", TipoMesa.LIVRE,
             true, "DEMO", 400, 0, null));
         atribuir(vinculada, "fixar", homonima).andExpect(status().isOk());

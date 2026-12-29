@@ -5,6 +5,10 @@ import java.time.LocalDate;
 public record CriarReservaRequest(
     Long mesaId,
     LocalDate data,
-    Long solicitanteId
+    Long solicitanteId,
+    String solicitanteObjectId
 ) {
+    public CriarReservaRequest(Long mesaId, LocalDate data, Long solicitanteId) {
+        this(mesaId, data, solicitanteId, null);
+    }
 }

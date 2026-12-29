@@ -1,6 +1,6 @@
 package br.com.foursys.agendamento_mesas.security;
 
-import br.com.foursys.agendamento_mesas.model.Usuario;
+import br.com.foursys.agendamento_mesas.enums.PerfilUsuario;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -16,11 +16,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Service;
 
-/**
- * Emite e valida tokens JWT (HS256). O token carrega apenas o id do usuário
- * como identificador; nome, email e perfil são lidos do banco a cada request,
- * o que dá efeito imediato a desativação de usuário.
- */
+/** Sessão assinada para uma identidade validada no Entra, mesmo sem ID local. */
 @Service
 public class JwtService {
 
@@ -32,7 +28,12 @@ public class JwtService {
         @Value("${app.jwt.secret}") String segredo,
         @Value("${app.jwt.expiracao-horas}") long horasExpiracao
     ) {
-        SecretKeySpec chave = new SecretKeySpec(segredo.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        byte[] bytes = segredo.getBytes(StandardCharsets.UTF_8);
+        if (segredo.isBlank()) {
+            bytes = new byte[32];
+            new java.security.SecureRandom().nextBytes(bytes);
+        }
+        SecretKeySpec chave = new SecretKeySpec(bytes, "HmacSHA256");
 
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(chave));
 
@@ -41,19 +42,22 @@ public class JwtService {
         this.expiracaoPadrao = Duration.ofHours(horasExpiracao);
     }
 
-    public String gerarToken(Usuario usuario) {
+    public String gerarToken(UsuarioAutenticado usuario) {
         return gerarToken(usuario, expiracaoPadrao);
     }
 
-    public String gerarToken(Usuario usuario, Duration validade) {
+    public String gerarToken(UsuarioAutenticado usuario, Duration validade) {
         Instant agora = Instant.now();
         Instant expiracao = agora.plus(validade);
         // Validez vencida (usada em teste de token expirado): emissão também no
         // passado, pois o Spring Security exige expiresAt > issuedAt.
         Instant emissao = expiracao.isAfter(agora) ? agora : expiracao.minusSeconds(1);
-        // Somente o id identifica o usuário; nome/email/perfil são lidos do banco a cada request.
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .subject(usuario.getId().toString())
+                .subject(usuario.objectId())
+                .claim("tid", usuario.tenantId())
+                .claim("nome", usuario.nome())
+                .claim("email", usuario.email())
+                .claim("perfil", usuario.perfil().name())
                 .issuedAt(emissao)
                 .expiresAt(expiracao)
                 .build();
@@ -64,14 +68,12 @@ public class JwtService {
             .getTokenValue();
     }
 
-    /**
-     * Valida assinatura e expiração e devolve o id do usuário.
-     *
-     * @throws org.springframework.security.oauth2.jwt.JwtException se o token
-     *         for inválido ou expirado.
-     */
-    public Long extrairIdUsuario(String token) {
+    public UsuarioAutenticado extrairIdentidade(String token) {
         Jwt jwt = decoder.decode(token);
-        return Long.valueOf(jwt.getSubject());
+        if (!jwt.hasClaim("tid") || !jwt.hasClaim("perfil") || jwt.getSubject() == null) {
+            throw new IllegalArgumentException("Sessão sem identidade corporativa.");
+        }
+        return new UsuarioAutenticado(null, jwt.getClaimAsString("nome"), jwt.getClaimAsString("email"),
+            PerfilUsuario.valueOf(jwt.getClaimAsString("perfil")), jwt.getClaimAsString("tid"), jwt.getSubject());
     }
 }

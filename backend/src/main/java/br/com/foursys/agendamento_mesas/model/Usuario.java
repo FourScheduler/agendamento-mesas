@@ -35,9 +35,6 @@ public class Usuario {
     @Column(name = "email", nullable = false, length = 160)
     private String email;
 
-    @Column(name = "senha_hash", nullable = false, length = 100)
-    private String senhaHash;
-
     @Column(name = "microsoft_tenant_id", length = 36)
     private String microsoftTenantId;
 
@@ -60,10 +57,9 @@ public class Usuario {
     protected Usuario() {
     }
 
-    public Usuario(String nome, String email, String senhaHash, PerfilUsuario papel, boolean ativo) {
+    public Usuario(String nome, String email, PerfilUsuario papel, boolean ativo) {
         this.nome = nome;
         this.email = email;
-        this.senhaHash = senhaHash;
         this.papel = papel;
         this.ativo = ativo;
     }

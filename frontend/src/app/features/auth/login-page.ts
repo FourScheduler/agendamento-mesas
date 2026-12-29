@@ -1,6 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal, inject } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
@@ -11,7 +10,6 @@ const RETORNO_MICROSOFT = 'agendamento_mesas_retorno_microsoft';
 @Component({
   selector: 'app-login-page',
   standalone: true,
-  imports: [FormsModule],
   templateUrl: './login-page.html',
   styleUrl: './login-page.css',
 })
@@ -21,12 +19,8 @@ export class LoginPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private retornoMicrosoft: URLSearchParams | null = null;
 
-  email = '';
-  senha = '';
   readonly urlMicrosoft = '/oauth2/authorization/entra';
 
-  readonly mostrarEmail = signal(false);
-  readonly entrando = signal(false);
 
   readonly conectandoMicrosoft = signal(false);
   readonly erro = signal(this.route.snapshot.queryParamMap.get('sessao') === 'expirada'
@@ -53,38 +47,15 @@ export class LoginPage implements OnInit {
     }
   }
 
-  alternarEmail(): void {
-    this.mostrarEmail.update(aberto => !aberto);
-  }
-
   prepararMicrosoft(evento: MouseEvent): void {
 
-    if (this.entrando() || this.conectandoMicrosoft()) {
+    if (this.conectandoMicrosoft()) {
       evento.preventDefault();
       return;
     }
 
     const { rota, queryParams } = this.destino();
-    sessionStorage.setItem(RETORNO_MICROSOFT, new URLSearchParams({ retorno: rota.slice(1), ...queryParams }).toString());
-  }
-
-  async entrar() {
-    if (this.entrando() || this.conectandoMicrosoft() || !this.email.trim() || !this.senha) return;
-    this.entrando.set(true);
-    this.erro.set('');
-
-    try {
-      await firstValueFrom(this.auth.login(this.email.trim(), this.senha));
-      const { rota, queryParams } = this.destino();
-      void this.router.navigate([rota], { queryParams });
-    } catch (erro) {
-      this.erro.set(erro instanceof HttpErrorResponse && erro.status === 401
-        ? 'E-mail ou senha inválidos, ou usuário inativo.'
-        : 'Não foi possível entrar. Verifique se o backend está em execução e tente novamente.');
-    } finally {
-      this.senha = '';
-      this.entrando.set(false);
-    }
+    sessionStorage.setItem(RETORNO_MICROSOFT, new URLSearchParams({ retorno: this.route.snapshot.queryParamMap.has('retorno') ? rota.slice(1) : '', ...queryParams }).toString());
   }
 
   private async concluirMicrosoft(): Promise<void> {
@@ -95,7 +66,7 @@ export class LoginPage implements OnInit {
       await this.router.navigate([rota], { queryParams, replaceUrl: true });
     } catch (erro) {
       this.erro.set(erro instanceof HttpErrorResponse && erro.status === 403
-        ? 'Sua conta Microsoft precisa estar vinculada a um cadastro ativo. Fale com a administração.'
+        ? 'Acesso bloqueado. Fale com a administração.'
         : 'Não foi possível concluir o login com a Microsoft. Tente novamente.');
     } finally {
       this.conectandoMicrosoft.set(false);
@@ -110,6 +81,9 @@ export class LoginPage implements OnInit {
     const queryParams: Record<string, string> = {};
     if (data && /^\d{4}-\d{2}-\d{2}$/.test(data)) queryParams['data'] = data;
     if (mesaId && /^\d+$/.test(mesaId)) queryParams['mesaId'] = mesaId;
+    if (params.get('retorno') !== 'agendamento' && !data && !mesaId && this.auth.usuario()?.perfil === 'ADMIN') {
+      return { rota: '/admin/mesas', queryParams };
+    }
     return { rota, queryParams };
   }
 }

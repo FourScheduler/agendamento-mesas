@@ -7,11 +7,11 @@ import { environment } from '../../../environments/environment';
 export interface Sessao {
   token: string;
   tipo: string;
-  usuario: { id: number; nome: string; email: string; perfil: string };
+  usuario: { id: number | null; nome: string; email: string; perfil: string };
 }
 
 export interface UsuarioAdminResumo {
-  id: number;
+  id: number | string;
   nome: string;
   email: string;
   perfil: string;
@@ -32,10 +32,13 @@ export class AuthService {
   readonly usuario = computed(() => this.sessao()?.usuario ?? null);
   readonly token = computed(() => this.sessao()?.token ?? this.tokenArmazenado());
 
-  login(email: string, senha: string) {
-    return this.http.post<Sessao>(`${environment.apiUrl}/auth/login`, { email: email.trim(), senha }).pipe(
-      tap(sessao => this.salvarSessao(sessao)),
-    );
+  atualizarPerfil() {
+    const token = this.sessao()?.token;
+    if (!token) return;
+    this.http.get<Sessao['usuario']>(environment.apiUrl + '/auth/perfil').subscribe({
+      next: usuario => this.sessao.update(s => s?.token === token ? { ...s, usuario } : s),
+      error: () => { /* A confirmação já ocorreu. A próxima restauração relê o perfil. */ },
+    });
   }
 
   concluirLoginMicrosoft() {

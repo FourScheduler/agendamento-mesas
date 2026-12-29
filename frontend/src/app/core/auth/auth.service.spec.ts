@@ -63,9 +63,9 @@ describe('Sessão compartilhada e guards', () => {
 
   it('persiste o login antes de navegar e limpa a sessão sincronamente ao sair', async () => {
     const auth = TestBed.inject(AuthService);
-    auth.login(' maria@teste.com ', 'senha-teste').subscribe();
-    const request = http.expectOne('/api/auth/login');
-    expect(request.request.body).toEqual({ email: 'maria@teste.com', senha: 'senha-teste' });
+    auth.concluirLoginMicrosoft().subscribe();
+    const request = http.expectOne('/api/auth/sso/sessao');
+    expect(request.request.body).toEqual({});
     request.flush({ token: 'token', tipo: 'Bearer', usuario });
     expect(localStorage.getItem('agendamento_mesas_token')).toBe('token');
     expect(await executar(AuthGuard)).toBe(true);

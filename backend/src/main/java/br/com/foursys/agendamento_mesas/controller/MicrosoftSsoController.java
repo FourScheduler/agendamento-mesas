@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
+import br.com.foursys.agendamento_mesas.security.UsuarioAutenticado;
+import br.com.foursys.agendamento_mesas.enums.PerfilUsuario;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.springframework.http.CacheControl;
@@ -57,7 +59,7 @@ public class MicrosoftSsoController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore()).build();
         }
 
-        return authService.loginMicrosoft(identidade.tenantId(), identidade.objectId())
+        return authService.loginMicrosoft(identidade.usuario())
             .map(login -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(login))
             .orElseGet(() -> ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore()).build());
     }
@@ -67,10 +69,19 @@ public class MicrosoftSsoController {
         if (auth.getPrincipal() instanceof OidcUser usuario) {
             String tid = usuario.getIdToken().getClaimAsString("tid");
             String oid = usuario.getIdToken().getClaimAsString("oid");
-            if (tenant.equals(tid) && oid != null && UUID.matcher(oid).matches()) {
+            var token = usuario.getIdToken();
+            String email = token.getClaimAsString("email");
+            if (email == null || email.isBlank()) email = token.getClaimAsString("preferred_username");
+            String nome = token.getClaimAsString("name");
+            var roles = token.getClaimAsStringList("roles");
+            var perfil = roles != null && roles.contains("ADMIN") ? PerfilUsuario.ADMIN : PerfilUsuario.USUARIO;
+            if (tenant.equals(tid) && oid != null && UUID.matcher(oid).matches()
+                    && email != null && !email.isBlank()) {
+                var principal = new UsuarioAutenticado(null, nome == null || nome.isBlank() ? email : nome,
+                    email, perfil, tid, oid);
                 HttpSession sessao = request.getSession(true);
                 sessao.setMaxInactiveInterval(VALIDADE_SEGUNDOS);
-                Identidade identidade = new Identidade(tid, oid, Instant.now().plusSeconds(VALIDADE_SEGUNDOS));
+                Identidade identidade = new Identidade(principal, Instant.now().plusSeconds(VALIDADE_SEGUNDOS));
                 sessao.setAttribute(IDENTIDADE_PENDENTE, new IdentidadePendente(new AtomicReference<>(identidade)));
                 retornarAoLogin(response, "sucesso");
                 return;
@@ -97,7 +108,7 @@ public class MicrosoftSsoController {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
     }
 
-    private record Identidade(String tenantId, String objectId, Instant expiraEm) {}
+    private record Identidade(UsuarioAutenticado usuario, Instant expiraEm) {}
 
     private record IdentidadePendente(AtomicReference<Identidade> identidade) {}
 }

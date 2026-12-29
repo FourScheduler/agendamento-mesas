@@ -16,10 +16,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Valida o token Bearer e autentica o usuário correspondente.
  *
- * O usuário é consultado no banco a cada request: token de usuário inativo ou
- * removido não autentica (as rotas protegidas respondem 401 pelo entry point).
- * Token ausente/inválido também não autentica, mas nunca interrompe a cadeia:
- * rotas públicas como o login continuam funcionando.
+ * O cadastro local pode ainda não existir. Quando presente, deve estar ativo.
+ * Sem sessão válida, as rotas protegidas respondem 401.
  */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
@@ -42,8 +40,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         try {
-            Long idUsuario = jwtService.extrairIdUsuario(header.substring(7));
-            usuarioPorTokenService.buscarAtivo(idUsuario).ifPresent(usuario -> {
+            var identidade = jwtService.extrairIdentidade(header.substring(7));
+            usuarioPorTokenService.buscarAtivo(identidade).ifPresent(usuario -> {
                 var autoridades = List.of(new SimpleGrantedAuthority("ROLE_" + usuario.perfil().name()));
                 var autenticacao = new UsernamePasswordAuthenticationToken(usuario, null, autoridades);
                 SecurityContextHolder.getContext().setAuthentication(autenticacao);

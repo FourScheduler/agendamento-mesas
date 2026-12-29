@@ -40,8 +40,8 @@ describe('authInterceptor', () => {
   });
 
   it('não envia o token ao endpoint público de login', () => {
-    TestBed.inject(HttpClient).post('/api/auth/login', { email: 'maria@teste.com', senha: 'senha' }).subscribe();
-    const request = http.expectOne('/api/auth/login');
+    TestBed.inject(HttpClient).post('/api/auth/sso/sessao', {}).subscribe();
+    const request = http.expectOne('/api/auth/sso/sessao');
     expect(request.request.headers.has('Authorization')).toBe(false);
     request.flush({});
   });

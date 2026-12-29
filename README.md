@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/FourScheduler/agendamento-mesas/actions/workflows/ci.yml/badge.svg)](https://github.com/FourScheduler/agendamento-mesas/actions/workflows/ci.yml)
 
-Projeto FourScheduler com persistência MySQL, login local e suporte opcional a SSO pelo Microsoft Entra ID. O perfil de desenvolvimento inclui um catálogo de mesas fictícias. O catálogo autenticado e o componente Angular de planta estão descritos em [Catálogo de demonstração](docs/catalogo-demonstracao.md). O fluxo de reserva diária está implementado: escolha a data, selecione uma mesa disponível e confirme. O backend registra o usuário autenticado e protege conflitos concorrentes por mesa e por usuário.
+Projeto FourScheduler com persistência MySQL, login exclusivo via SSO pelo Microsoft Entra ID. O perfil de desenvolvimento inclui um catálogo de mesas fictícias. O catálogo autenticado e o componente Angular de planta estão descritos em [Catálogo de demonstração](docs/catalogo-demonstracao.md). O fluxo de reserva diária está implementado: escolha a data, selecione uma mesa disponível e confirme. O backend registra o usuário autenticado e protege conflitos concorrentes por mesa e por usuário.
 
-Hoje o SSO exige um cadastro ativo já vinculado à identidade Microsoft. Para a implantação corporativa, estão aprovados o cadastro automático no primeiro acesso, a conta SSO sem senha local e o papel administrativo atribuído pelo Entra. Consulte a [arquitetura e configuração por ambiente](docs/arquitetura.md).
+O login corporativo usa o Microsoft Entra ID. O par `tid` e `oid` identifica a pessoa. Entrar, consultar o mapa e pesquisar funcionários não criam cadastros. A primeira reserva ou atribuição de mesa fixa cria o vínculo na mesma transação da operação. A reserva para terceiros registra autor e beneficiário. Uma falha reverte os cadastros novos. E-mails coincidentes não autorizam a associação a outra conta.
 
 ## Pré-requisitos
 
@@ -24,7 +24,7 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-O log deve mostrar `Started AgendamentoMesasApplication`. Mantenha o terminal aberto. Use `POST /api/auth/login` para obter o token e `GET /api/mesas` com `Authorization: Bearer <token>` para consultar o catálogo.
+O log deve mostrar `Started AgendamentoMesasApplication`. Mantenha o terminal aberto. Entre pelo frontend para consultar o catálogo.
 
 O arquivo `.env` é opcional. Se precisar alterar configurações, copie `backend/.env.example` para `backend/.env` e edite os valores. Não versione `.env` nem credenciais.
 
@@ -69,7 +69,7 @@ npm.cmd ci
 npm.cmd start
 ```
 
-Abra `http://localhost:4201`. A página inicial direciona ao login local e, após autenticar, abre `/agendamento` com a lista de mesas disponíveis para o dia. O botão “Ver mapa” abre `/mapa`, preservando a data escolhida e permitindo confirmar pela planta. A navegação e a página preparatória `/minhas-reservas` também estão disponíveis. No perfil `dev`, uma conta fictícia disponível é `maria.souza@exemplo.com`, senha `senha1234`. Use `npm.cmd` no PowerShell para evitar o bloqueio de scripts de `npm.ps1`. No Git Bash, pode usar `npm`.
+Abra `http://localhost:4201` e escolha **Entrar com a Microsoft**. O perfil ADMIN abre o painel de mesas e USUARIO abre o mapa. Links de reserva preservam data e mesa.
 
 O arquivo frontend/.npmrc usa o registro público e habilita a resolução padrão de peer dependencies somente neste projeto, sem alterar a configuração npm corporativa da máquina.
 
@@ -97,7 +97,11 @@ Cadastre no aplicativo **Mesas** a Redirect URI do tipo **Web** `http://localhos
 
 Em `backend/.env` (não versionado), configure `MICROSOFT_SSO_ENABLED=true`, `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID` do aplicativo **Mesas**, `MICROSOFT_CLIENT_SECRET` e `MICROSOFT_SSO_REDIRECT_URI=http://localhost:4201/api/auth/sso/retorno/microsoft`. O backend também aceita as chaves legadas `ENTRA_ENABLED`, `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` e `ENTRA_REDIRECT_URI` quando não houver a respectiva chave `MICROSOFT_*`. Reinicie o backend após editar o `.env` ou atualizar esta configuração. Sem a habilitação, o botão informa indisponibilidade.
 
-Hoje somente usuários ativos com `tid` e `oid` previamente vinculados no banco conseguem trocar a sessão; não há cadastro automático nem leitura de App Role nesta entrega.
+A TI deve atribuir os funcionários autorizados ao aplicativo de Mesas no Entra. A App Role `ADMIN` concede acesso ao painel. As demais contas autorizadas recebem `USUARIO`. Alterações de papel entram em vigor na próxima autenticação. Configure `JWT_SECRET` com uma chave privada aleatória de pelo menos 32 bytes em todas as réplicas. Sem configuração, cada processo gera uma chave efêmera e o reinício encerra as sessões.
+
+**Migração** — A V12 remove definitivamente `usuarios.senha_hash` nos dois históricos Flyway. Faça backup antes de atualizar um banco existente. Somente o perfil de demonstração dev inclui a V13, que troca o domínio dos e-mails corporativos sem vínculo Microsoft por `example.invalid` para separar o catálogo fictício. Use `prod` em produção com o catálogo real. Nunca habilite dev em uma base corporativa.
+
+**Diretório** — Em dev e testes, pesquise Ana Simulada ou Carlos Simulado. São identidades fictícias, isoladas de contas Microsoft. Em produção, a pesquisa exibe somente cadastros locais até a autorização da TI para integrar o diretório. Mesas não consulta o Graph.
 
 Em produção, encaminhe
  `/oauth2/authorization/**` e `/api/auth/sso/**` para o backend no mesmo host do frontend e cadastre a Redirect URI HTTPS correspondente no aplicativo Mesas.

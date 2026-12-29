@@ -1,12 +1,12 @@
 # Contratos da API do MVP de mesas
 
-Contratos do backend (Spring Boot, porta `8081`, prefixo `/api`). Login, perfil, criação administrativa de usuários, catálogo, disponibilidade diária, criação e consulta de reservas próprias/administrativas e cancelamento estão implementados.
+Contratos do backend (Spring Boot, porta `8081`, prefixo `/api`). Login Microsoft, perfil, pesquisa de funcionários, catálogo, disponibilidade diária, criação e consulta de reservas próprias/administrativas e cancelamento estão implementados.
 
 ## Convenções
 
 - JSON em `UTF-8` em todas as rotas.
 - Datas no formato ISO `yyyy-MM-dd`; data/hora local sem offset no formato `yyyy-MM-dd'T'HH:mm:ss`; fuso único `America/Sao_Paulo` (ver [fluxo-mvp](fluxo-mvp.md)).
-- As rotas de negócio exigem `Authorization: Bearer <token>`. O login local e as rotas do fluxo SSO iniciam a sessão. Sem token ou com token inválido: `401`.
+- As rotas de negócio exigem `Authorization: Bearer <token>`. As rotas do fluxo SSO iniciam a sessão. Sem token ou com token inválido: `401`.
 - O token JWT expira em 8 horas (`JWT_EXPIRACAO_HORAS` em dev). Token expirado responde `401`; o cliente deve autenticar de novo. Não há refresh token no MVP.
 - O solicitante padrão é o usuário do token. Administradores podem informar `solicitanteId` para criar a reserva em nome de um usuário ativo; usuários comuns não podem escolher terceiros.
 - Campos `id` são numéricos inteiros gerados pelo banco.
@@ -28,48 +28,10 @@ Todas as respostas de erro usam o corpo abaixo (alinhado a RFC 9457, simplificad
 | Status | Quando usar |
 | --- | --- |
 | `400` | Request malformado, campo ausente/inválido, data fora das regras (fim de semana, fora da janela de 15 dias, passada). |
-| `401` | Sem token, token expirado/inválido, ou login com credenciais erradas. |
+| `401` | Sem token, token expirado/inválido. |
 | `403` | Usuário autenticado sem perfil adequado (rota admin acessada por usuário comum). |
 | `404` | Recurso inexistente (mesa ou reserva com `id` desconhecido). |
 | `409` | Conflito de regra de negócio (mesa ocupada/fixa/inativa, reserva do usuário na data, estado inválido da reserva). |
-
----
-
-## POST /api/auth/login
-
-Autentica e-mail + senha e retorna o token JWT. Disponível hoje para credenciais locais.
-
-### Request
-
-```json
-{
-  "email": "maria.souza@exemplo.com",
-  "senha": "senha-do-usuario"
-}
-```
-
-### Response `200`
-
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiJ9...",
-  "tipo": "Bearer",
-  "usuario": {
-    "id": 3,
-    "nome": "Maria Souza",
-    "email": "maria.souza@exemplo.com",
-    "perfil": "USUARIO"
-  }
-}
-```
-
-### Erros
-
-| Status | Situação | Exemplo de `detail` |
-| --- | --- | --- |
-| `400` | `email` ou `senha` ausentes. | `Campo 'email' é obrigatório.` |
-| `401` | Credenciais inválidas (e-mail não existe ou senha errada — mesma resposta para não vazar existência). | `Credenciais inválidas.` |
-| `401` | Usuário existe mas está inativo. | `Usuário inativo.` |
 
 ---
 
@@ -80,9 +42,9 @@ Autentica e-mail + senha e retorna o token JWT. Disponível hoje para credenciai
 | `GET /oauth2/authorization/entra` | Inicia o login no tenant configurado. Com SSO desligado, retorna ao login com indicação de indisponibilidade. |
 
 | `GET /api/auth/sso/retorno/microsoft` | Callback da plataforma Web. Após validar a identidade, o backend redireciona o navegador para `/login?microsoft=sucesso`. A emissão do JWT da aplicação acontece na troca de sessão. |
-| `POST /api/auth/sso/sessao` | Troca a sessão temporária de uso único pelo mesmo formato de sucesso do login local. Sem identidade pendente válida, responde `401`. Hoje, ausência de vínculo ou vínculo inativo resulta em `403`. |
+| `POST /api/auth/sso/sessao` | Troca a sessão temporária por `{token, tipo, usuario}`. A identidade pendente inválida ou consumida retorna 401. Uma conta inativa retorna 403. |
 
-Na evolução aprovada, a primeira troca de um funcionário elegível também pode criar seu cadastro. A identidade vem do token Microsoft validado. O perfil efetivo depende da App Role de Mesas. Consulte a [arquitetura](arquitetura.md) para as regras planejadas.
+O login corporativo usa o Microsoft Entra ID. O par `tid` e `oid` identifica a pessoa. Entrar, consultar o mapa e pesquisar funcionários não criam cadastros. A primeira reserva ou atribuição de mesa fixa cria o vínculo na mesma transação da operação. A reserva para terceiros registra autor e beneficiário. Uma falha reverte os cadastros novos. E-mails coincidentes não autorizam a associação a outra conta. O campo `usuario.id` e o `id` de `GET /api/auth/perfil` aceitam null. Nesse estado, as consultas pessoais retornam listas vazias e nenhuma mesa fixa.
 
 ## GET /api/auth/perfil
 
@@ -323,14 +285,14 @@ Confirma e persiste uma reserva de dia inteiro, exclusivamente para a data escol
 
 A duplicidade retorna `code: USUARIO_COM_RESERVA_NA_DATA` e
 `mesa: { id, codigo }` da reserva existente do solicitante efetivo, não da nova
-tentativa nem da reserva do administrador. O código exibido é dinâmico.
+tentativa. A regra considera o beneficiário inclusive quando o administrador reserva para si.
 A consulta considera somente reservas `PENDENTE` e `CONFIRMADA` no dia solicitado,
 sob os mesmos locks de usuário e mesa. Depois das validações de vínculo fixo,
 ativação e tipo, a duplicidade é verificada antes da ocupação da mesa, inclusive
 quando a nova tentativa usa a mesma mesa. Sem duplicidade, os demais conflitos
 preservam suas mensagens e não expõem dados da reserva de outra pessoa.
 Lista e mapa identificam duplicidade somente pelo código
-`USUARIO_COM_RESERVA_NA_DATA` e montam a mensagem com `mesa.codigo`.
+`USUARIO_COM_RESERVA_NA_DATA` e informam a data solicitada e `mesa.codigo`. Para terceiros, a mensagem identifica o solicitante como beneficiário.
 Sem código de mesa válido, preservam o `detail`, sem usar a mesa da tentativa.
 Outros conflitos continuam exibindo seu motivo específico, mesmo que incluam
 um campo `mesa`; o status `409` isoladamente não indica duplicidade.
@@ -510,48 +472,12 @@ observado tiver mudado, retorna `409` com:
 `O responsável da mesa foi alterado por outra operação. Atualize os dados e tente novamente.`
 A operação recusada não sobrescreve o vínculo nem apresenta sucesso.
 
-### POST /api/admin/usuarios
+### GET /api/admin/funcionarios?termo=carlos
 
-Provisiona um usuário fictício para demonstração. Cadastro público não existe; esta é a única forma de criar usuário pela API.
+Requer ADMIN. Complementa a busca local com funcionários sem cadastro. O simulador de desenvolvimento e teste retorna objetos com tenantId, objectId, nome e email. Sem provedor, retorna uma lista vazia. O servidor valida novamente o identificador na escrita.
 
-#### Request
-
-```json
-{
-  "nome": "Carlos Lima",
-  "email": "carlos.lima@exemplo.com",
-  "senha": "senha1234",
-  "perfil": "USUARIO"
-}
-```
-
-| Campo | Obrigatório | Regras |
-| --- | --- | --- |
-| `nome` | Sim | Não vazio, até 120 caracteres. |
-| `email` | Sim | Formato válido, único. |
-| `senha` | Sim | Mínimo de 6 caracteres; gravada apenas como hash BCrypt. |
-| `perfil` | Não | `USUARIO` (padrão) ou `ADMIN`. |
-
-#### Response `201`
-
-```json
-{
-  "id": 7,
-  "nome": "Carlos Lima",
-  "email": "carlos.lima@exemplo.com",
-  "perfil": "USUARIO",
-  "ativo": true
-}
-```
-
-#### Erros
-
-| Status | Situação | Exemplo de `detail` |
-| --- | --- | --- |
-| `400` | Campo ausente/inválido ou senha com menos de 6 caracteres. | `A senha deve ter pelo menos 6 caracteres.` |
-| `401` | Sem ou com token inválido. | |
-| `403` | Usuário sem perfil `ADMIN`. | `Acesso restrito a administradores.` |
-| `409` | E-mail já cadastrado. | `E-mail já cadastrado.` |
+- Para reservar para terceiros, informe `solicitanteObjectId` ou `solicitanteId`, nunca os dois. Reservas próprias omitem ambos.
+- Para fixar ou trocar responsável, informe `objectId` ou `usuarioId`. Na fixação pelo próprio administrador, `objectId: "eu"` usa a identidade da sessão.
 
 ### GET /api/admin/reservas
 
@@ -704,7 +630,7 @@ Altera o tipo da mesa entre `FIXA` e `LIVRE`.
 
 | Método | Rota | Auth | Perfil |
 | --- | --- | --- | --- |
-| POST | `/api/auth/login` | Não | — |
+| POST | `/api/auth/sso/sessao` | Sessão Microsoft temporária | — |
 | GET | `/api/auth/perfil` | Sim | Qualquer |
 | GET | `/api/admin/usuarios/busca?termo=...` | Sim | ADMIN |
 | GET | `/api/mesas` | Sim | Qualquer |
@@ -713,7 +639,7 @@ Altera o tipo da mesa entre `FIXA` e `LIVRE`.
 | POST | `/api/reservas` | Sim | Qualquer |
 | GET | `/api/reservas/minhas` | Sim | Qualquer |
 | PATCH | `/api/reservas/{id}/cancelamento` | Sim | Dono |
-| POST | `/api/admin/usuarios` | Sim | ADMIN |
+| GET | `/api/admin/funcionarios` | Sim | ADMIN |
 | GET | `/api/admin/reservas` | Sim | ADMIN |
 | PATCH | `/api/admin/reservas/{id}/cancelamento` | Sim | ADMIN |
 | PATCH | `/api/admin/mesas/{id}/fixar` | Sim | ADMIN |

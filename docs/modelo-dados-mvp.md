@@ -13,13 +13,12 @@ Reservas são de dia inteiro, armazenadas em `reservas.data`. A criação confir
 | `id` | BIGINT | PK, auto incremento. |
 | `nome` | VARCHAR(120) | NOT NULL. |
 | `email` | VARCHAR(160) | NOT NULL, UNIQUE. |
-| `senha_hash` | VARCHAR(100) | NOT NULL. Hash BCrypt; a senha em texto puro nunca é persistida nem versionada. |
-| `perfil` | VARCHAR(20) | NOT NULL. `USUARIO` ou `ADMIN`. |
+| `perfil` | VARCHAR(20) | NOT NULL. Perfil registrado na criação. A autorização usa a App Role da sessão Microsoft. |
 | `ativo` | BOOLEAN | NOT NULL, padrão `TRUE`. Usuário inativo não autentica. |
-| `microsoft_tenant_id` | VARCHAR(36) | Identificador do tenant Microsoft. Opcional para contas locais. |
+| `microsoft_tenant_id` | VARCHAR(36) | Identificador do tenant Microsoft. Nulo apenas em dados legados. |
 | `microsoft_object_id` | VARCHAR(36) | Identificador do usuário nesse tenant. A V11 impõe unicidade ao par de identificadores. |
 
-Na versão atual, `senha_hash` é obrigatório mesmo para usuários vinculados. A evolução aprovada prevê nova migração para contas exclusivamente SSO sem senha. O ID interno continua vinculando reservas e mesas fixas. O e-mail identifica um contato e sua coincidência exige tratamento explícito quando já existir outra identidade cadastrada.
+A V12 remove a coluna senha_hash. O login corporativo usa o Microsoft Entra ID. O par `tid` e `oid` identifica a pessoa. Entrar, consultar o mapa e pesquisar funcionários não criam cadastros. A primeira reserva ou atribuição de mesa fixa cria o vínculo na mesma transação da operação. A reserva para terceiros registra autor e beneficiário. Uma falha reverte os cadastros novos. E-mails coincidentes não autorizam a associação a outra conta.
 
 ### `mesas`
 
@@ -129,7 +128,7 @@ autorizar uma alteração incompatível. Reservas existentes são preservadas.
 | Maria Souza | `maria.souza@exemplo.com` | `USUARIO` | Exemplo de usuário comum. |
 | João Pereira | `joao.pereira@exemplo.com` | `USUARIO` | Exemplo de usuário comum. |
 
-- Senha de demonstração de todos os usuários do seed: `senha1234` (guardada apenas como hash BCrypt no banco; o texto puro existe só como comentário no SQL de desenvolvimento). Em qualquer ambiente real as senhas vêm de variável/segredo fora do versionamento.
+- As contas do seed são dados fictícios sem acesso local.
 - Nenhuma reserva no seed; reservas são criadas pelos testes e pelo uso.
 
 ### Planta de demonstração

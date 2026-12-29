@@ -63,13 +63,18 @@ describe('Entrada e navegação entre mapa e lista de mesas', () => {
     return firstValueFrom(TestBed.inject(Router).events.pipe(filter(event => event instanceof NavigationEnd)));
   }
 
-  it.each(['USUARIO', 'ADMIN'])('abre o mapa pela raiz e pelo login já autenticado como %s', async perfil => {
+  it.each(['USUARIO', 'ADMIN'])('abre o mapa pela raiz e volta ao destino do perfil %s pelo login', async perfil => {
     autenticar(perfil);
     const harness = await RouterTestingHarness.create('/');
     carregarMapa();
     expect(TestBed.inject(Router).url).toBe('/mapa');
     await harness.navigateByUrl('/login');
-    expect(TestBed.inject(Router).url).toBe('/mapa');
+    if (perfil === 'ADMIN') {
+      http.expectOne(r => r.url === '/api/mesas/com-ocupacao').flush([]);
+      expect(TestBed.inject(Router).url).toBe('/admin/mesas');
+    } else {
+      expect(TestBed.inject(Router).url).toBe('/mapa');
+    }
     http.expectNone('/api/auth/perfil');
   });
 

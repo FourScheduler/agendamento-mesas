@@ -31,9 +31,11 @@ public class MesaAdminService {
     private final ReservaRepositoryPort reservas;
     private final UsuarioRepositoryPort usuarios;
     private final Clock relogio;
+    private final CadastroFuncionarioService cadastro;
 
     public MesaAdminService(MesaRepositoryPort mesas, ReservaRepositoryPort reservas,
-                            UsuarioRepositoryPort usuarios, Clock relogio) {
+                            UsuarioRepositoryPort usuarios, Clock relogio, CadastroFuncionarioService cadastro) {
+        this.cadastro = cadastro;
         this.mesas = mesas;
         this.reservas = reservas;
         this.usuarios = usuarios;
@@ -47,15 +49,16 @@ public class MesaAdminService {
 
     public MesaAdminResponse atribuir(Long mesaId, AtribuirResponsavelRequest request) {
         validarId(mesaId);
-        if (request == null || request.usuarioId() == null || request.usuarioId() <= 0) {
+        Long usuarioId = request == null ? null : cadastro.resolver(request.usuarioId(), request.objectId());
+        if (usuarioId == null || usuarioId <= 0) {
             throw new DadosInvalidosException("Campo 'usuarioId' deve ser um inteiro positivo.");
         }
         // Lê apenas o ID, evitando manter uma Mesa desatualizada no contexto JPA antes do lock.
         Long anterior = mesas.buscarResponsavelId(mesaId).orElse(null);
-        Map<Long, Usuario> bloqueados = bloquearUsuarios(anterior, request.usuarioId());
+        Map<Long, Usuario> bloqueados = bloquearUsuarios(anterior, usuarioId);
         Mesa mesa = bloquearMesa(mesaId);
         validarResponsavelObservado(mesa, anterior);
-        Usuario novo = bloqueados.get(request.usuarioId());
+        Usuario novo = bloqueados.get(usuarioId);
         if (!mesa.isAtiva()) throw conflito("Ative a mesa antes de atribuir um responsável.");
         if (!novo.isAtivo()) throw conflito("O usuário selecionado está inativo.");
         if (Objects.equals(anterior, novo.getId())) return MesaAdminResponse.de(mesa);
