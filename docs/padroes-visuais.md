@@ -72,8 +72,7 @@ usuário mostra “Sua Reserva” e fundo zebrado diagonal, além da borda pulsa
 e do nome acessível. O destaque não se aplica a terceiros ou mesas inativas.
 A opção de mostrar nomes é preservada.
 A amostra “Sua reserva” na legenda usa o mesmo zebrado e a mesma pulsação das mesas.
-O zebrado permanece ao selecionar a mesa, inclusive quando o administrador
-possui várias reservas na mesma data.
+O zebrado permanece ao selecionar a mesa, inclusive em reservas próprias de administradores.
 Os estilos globais de mesas ocupadas não devem sobrescrever o destaque das
 reservas próprias, inclusive quando selecionadas.
 A pulsação é exclusiva da reserva diária ou mesa fixa ativa do usuário

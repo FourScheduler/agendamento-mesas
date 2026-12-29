@@ -172,7 +172,7 @@ describe('Agendamento integrado à reserva diária', () => {
     fixture.detectChanges();
     consulta().flush([mesa]);
     expect(mockToastService.erro).toHaveBeenCalledWith('Reserva não permitida',
-      'Você já possui a mesa 045 vinculada ao seu nome. Entre em contato com o administrador');
+      'Você já possui a mesa fixa 045 vinculada ao seu nome. Para reservar outra mesa, solicite à administração a remoção desse vínculo.');
     expect(mockToastService.sucesso).not.toHaveBeenCalled();
   });
 

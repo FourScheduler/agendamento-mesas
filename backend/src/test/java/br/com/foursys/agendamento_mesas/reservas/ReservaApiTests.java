@@ -435,38 +435,60 @@ public class ReservaApiTests {
         outraMesa.setResponsavel(admin);
         mesas.salvarESincronizar(outraMesa);
 
-        criar(admin, mesa, HOJE).andExpect(status().isCreated());
+        criar(admin, mesa, HOJE).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"))
+            .andExpect(jsonPath("$.mesa.id").value(outraMesa.getId()));
+        reservarComoAdmin(mesa, admin).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_MESA_FIXA"));
 
-        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"mesaId\":" + mesa.getId() + ",\"data\":\"" + HOJE.plusDays(1)
-                    + "\",\"solicitanteId\":" + joao.getId() + "}"))
-            .andExpect(status().isCreated())
+        reservarComoAdmin(mesa, joao).andExpect(status().isCreated())
             .andExpect(jsonPath("$.solicitante.id").value(joao.getId()));
-
-        assertThat(reservas.contar()).isEqualTo(2);
+        assertThat(reservas.contar()).isEqualTo(1);
     }
 
     @Test
-    void administradorReservaVariasMesasParaSiMesmoComVinculoFixo() throws Exception {
-        var fixa = mesas.salvar(new Mesa(null, "927", "DEMO", TipoMesa.FIXA,
-            true, "DEMO", 400, 0, null));
-        fixa.setResponsavel(admin);
-        mesas.salvarESincronizar(fixa);
-
+    void administradorTambemTemLimiteDiarioMasPodeReservarParaTerceiros() throws Exception {
         criar(admin, mesa, HOJE).andExpect(status().isCreated());
-        mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"mesaId\":" + outraMesa.getId() + ",\"data\":\"" + HOJE
-                    + "\",\"solicitanteId\":" + admin.getId() + "}"))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.solicitante.id").value(admin.getId()));
+        criar(admin, outraMesa, HOJE).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_RESERVA_NA_DATA"))
+            .andExpect(jsonPath("$.mesa.id").value(mesa.getId()));
+        reservarComoAdmin(outraMesa, admin).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("USUARIO_COM_RESERVA_NA_DATA"));
 
-        criar(admin, mesa, HOJE).andExpect(status().isConflict());
-        criar(admin, fixa, HOJE).andExpect(status().isConflict());
-        assertThat(reservas.contar()).isEqualTo(2);
-        assertThat(mesas.buscarPorId(fixa.getId()).orElseThrow().getResponsavel().getId())
-            .isEqualTo(admin.getId());
+        reservarComoAdmin(outraMesa, joao).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.solicitante.id").value(joao.getId()));
+        criar(admin, outraMesa, HOJE.plusDays(1)).andExpect(status().isCreated());
+        assertThat(reservas.contar()).isEqualTo(3);
+    }
+
+    @Test
+    void administradorPodeTrocarDeMesaAposCancelar() throws Exception {
+        criar(admin, mesa, HOJE).andExpect(status().isCreated());
+        cancelar(reservas.buscarTodos().getFirst(), admin).andExpect(status().isOk());
+        criar(admin, outraMesa, HOJE).andExpect(status().isCreated());
+    }
+
+    @Test
+    void reservasSimultaneasDoAdministradorEmMesasDistintasConfirmamApenasUma() throws Exception {
+        String token = "Bearer " + jwt.gerarToken(admin);
+        var resultados = disputar(
+            () -> mvc.perform(post("/api/reservas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(corpo(mesa, HOJE)))
+                .andReturn().getResponse().getStatus(),
+            () -> mvc.perform(post("/api/reservas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(corpo(outraMesa, HOJE)))
+                .andReturn().getResponse().getStatus());
+        assertThat(resultados).containsExactlyInAnyOrder(201, 409);
+        assertThat(reservas.contar()).isEqualTo(1);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions reservarComoAdmin(Mesa destino, Usuario beneficiario)
+            throws Exception {
+        return mvc.perform(post("/api/reservas").header("Authorization", "Bearer " + jwt.gerarToken(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"mesaId":%d,"data":"%s","solicitanteId":%d}
+                """.formatted(destino.getId(), HOJE, beneficiario.getId())));
     }
 
     @Test

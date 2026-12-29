@@ -285,14 +285,14 @@ Confirma e persiste uma reserva de dia inteiro, exclusivamente para a data escol
 
 A duplicidade retorna `code: USUARIO_COM_RESERVA_NA_DATA` e
 `mesa: { id, codigo }` da reserva existente do solicitante efetivo, não da nova
-tentativa nem da reserva do administrador. O código exibido é dinâmico.
+tentativa. A regra considera o beneficiário inclusive quando o administrador reserva para si.
 A consulta considera somente reservas `PENDENTE` e `CONFIRMADA` no dia solicitado,
 sob os mesmos locks de usuário e mesa. Depois das validações de vínculo fixo,
 ativação e tipo, a duplicidade é verificada antes da ocupação da mesa, inclusive
 quando a nova tentativa usa a mesma mesa. Sem duplicidade, os demais conflitos
 preservam suas mensagens e não expõem dados da reserva de outra pessoa.
 Lista e mapa identificam duplicidade somente pelo código
-`USUARIO_COM_RESERVA_NA_DATA` e montam a mensagem com `mesa.codigo`.
+`USUARIO_COM_RESERVA_NA_DATA` e informam a data solicitada e `mesa.codigo`. Para terceiros, a mensagem identifica o solicitante como beneficiário.
 Sem código de mesa válido, preservam o `detail`, sem usar a mesa da tentativa.
 Outros conflitos continuam exibindo seu motivo específico, mesmo que incluam
 um campo `mesa`; o status `409` isoladamente não indica duplicidade.

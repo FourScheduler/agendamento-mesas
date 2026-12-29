@@ -363,13 +363,17 @@ describe('Reserva diária pela planta', () => {
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/agendamento'], { queryParams: { data: '2026-10-28', mesaId: 44 } });
   });
 
-  it.each(['USUARIO', 'ADMIN'])('mostra a mesa da reserva existente do beneficiário para %s', perfil => {
+  it.each([
+    ['USUARIO', null, 'Você'],
+    ['ADMIN', 'eu', 'Você'],
+    ['ADMIN', 8, 'O solicitante'],
+  ] as const)('mostra a reserva existente para %s com solicitante %s', (perfil, solicitante, pessoa) => {
     const fixture = abrir();
     TestBed.inject(AuthService).sessao.set({ token: 'token', tipo: 'Bearer', usuario: { ...usuario, perfil } });
-    fixture.componentInstance.reserva.confirmarComSolicitante(perfil === 'ADMIN' ? 8 : null);
+    fixture.componentInstance.reserva.confirmarComSolicitante(solicitante);
     const request = http.expectOne('/api/reservas');
     expect(request.request.body.mesaId).toBe(44);
-    expect(request.request.body.solicitanteId).toBe(perfil === 'ADMIN' ? 8 : undefined);
+    expect(request.request.body.solicitanteId).toBe(solicitante === 8 ? 8 : undefined);
     request.flush({
       code: 'USUARIO_COM_RESERVA_NA_DATA',
       detail: 'Duplicidade do solicitante na data.',
@@ -378,7 +382,7 @@ describe('Reserva diária pela planta', () => {
     fixture.detectChanges();
     carregar([]);
     fixture.detectChanges();
-    expect(mockToastService.erro).toHaveBeenCalledWith('Você já tem uma reserva para a mesa 053.');
+    expect(mockToastService.erro).toHaveBeenCalledWith(`${pessoa} já possui uma reserva em 28/10/2026 para a mesa 053. Para agendar outra mesa na mesma data, é necessário cancelar a reserva atual.`);
     expect(mockToastService.erro).toHaveBeenCalledTimes(1);
     expect(mockToastService.sucesso).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelectorAll('[role=alert]').length).toBe(0);
@@ -436,7 +440,7 @@ describe('Reserva diária pela planta', () => {
     carregar();
     fixture.detectChanges();
     expect(mockToastService.erro).toHaveBeenCalledWith('Reserva não permitida',
-      perfil === 'ADMIN' ? detalhe : 'Você já possui a mesa 067 vinculada ao seu nome. Entre em contato com o administrador');
+      detalhe);
     expect(mockToastService.erro).toHaveBeenCalledTimes(1);
     expect(mockToastService.sucesso).not.toHaveBeenCalled();
   });
